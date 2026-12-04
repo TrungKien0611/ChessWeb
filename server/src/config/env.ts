@@ -1,0 +1,21 @@
+import dotenv from 'dotenv';
+import { z } from 'zod';
+
+dotenv.config({ quiet: true });
+
+const schema = z.object({
+  PORT: z.coerce.number().default(4000),
+  CLIENT_URL: z.string().default('http://localhost:5173'),
+  DATABASE_URL: z.string().min(1, 'thiếu DATABASE_URL'),
+  JWT_SECRET: z.string().min(16, 'JWT_SECRET phải dài ít nhất 16 ký tự'),
+  JWT_EXPIRES_IN: z.string().default('7d'),
+});
+
+const parsed = schema.safeParse(process.env);
+if (!parsed.success) {
+  const msg = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+  console.error(`Lỗi file .env: ${msg}`);
+  process.exit(1);
+}
+
+export const env = parsed.data;

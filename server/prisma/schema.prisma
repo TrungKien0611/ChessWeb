@@ -1,0 +1,229 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model ai_usage_logs {
+  id         Int      @id @default(autoincrement())
+  user_id    Int
+  game_id    Int?
+  task       String
+  status     String
+  tokens     Int?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  games      games?   @relation(fields: [game_id], references: [id], onUpdate: NoAction)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([user_id, created_at], map: "ai_usage_logs_user_time_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model analyses {
+  id             Int      @id @default(autoincrement())
+  game_id        Int      @unique
+  status         String   @default("PENDING")
+  engine_depth   Int?
+  white_accuracy Float?
+  black_accuracy Float?
+  moves_eval     Json?
+  ai_feedback    Json?
+  error_message  String?
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+  updated_at     DateTime @default(now()) @db.Timestamptz(6)
+  games          games    @relation(fields: [game_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model audit_logs {
+  id         Int      @id @default(autoincrement())
+  user_id    Int?
+  action     String
+  detail     Json?
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  users      users?   @relation(fields: [user_id], references: [id], onUpdate: NoAction)
+
+  @@index([created_at])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model chat_messages {
+  id         Int      @id @default(autoincrement())
+  game_id    Int
+  sender_id  Int
+  text       String
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  games      games    @relation(fields: [game_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users      users    @relation(fields: [sender_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([game_id, created_at], map: "chat_messages_game_time_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model friendships {
+  id                                    Int       @id @default(autoincrement())
+  requester_id                          Int
+  addressee_id                          Int
+  status                                String    @default("PENDING")
+  created_at                            DateTime  @default(now()) @db.Timestamptz(6)
+  responded_at                          DateTime? @db.Timestamptz(6)
+  users_friendships_addressee_idTousers users     @relation("friendships_addressee_idTousers", fields: [addressee_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users_friendships_requester_idTousers users     @relation("friendships_requester_idTousers", fields: [requester_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model games {
+  id                          Int              @id @default(autoincrement())
+  mode                        game_mode
+  white_id                    Int?
+  black_id                    Int?
+  engine_level                engine_level?
+  base_time_ms                Int
+  increment_ms                Int              @default(0)
+  is_rated                    Boolean          @default(false)
+  status                      game_status      @default(WAITING)
+  room_code                   String?
+  result                      game_result?
+  end_reason                  String?
+  fen                         String           @default("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+  pgn                         String?
+  white_time_ms               Int
+  black_time_ms               Int
+  turn_started_at             DateTime?        @db.Timestamptz(6)
+  created_at                  DateTime         @default(now()) @db.Timestamptz(6)
+  started_at                  DateTime?        @db.Timestamptz(6)
+  ended_at                    DateTime?        @db.Timestamptz(6)
+  updated_at                  DateTime         @default(now()) @db.Timestamptz(6)
+  ai_usage_logs               ai_usage_logs[]
+  analyses                    analyses?
+  chat_messages               chat_messages[]
+  users_games_black_idTousers users?           @relation("games_black_idTousers", fields: [black_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_games_white_idTousers users?           @relation("games_white_idTousers", fields: [white_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  moves                       moves[]
+  rating_history              rating_history[]
+  user_reports                user_reports[]
+
+  @@index([black_id])
+  @@index([created_at(sort: Desc)])
+  @@index([white_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model moves {
+  id             Int      @id @default(autoincrement())
+  game_id        Int
+  ply            Int
+  san            String
+  uci            String
+  fen_after      String
+  time_spent_ms  Int
+  clock_after_ms Int
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+  games          games    @relation(fields: [game_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([game_id, ply], map: "moves_game_ply_key")
+}
+
+model prompt_templates {
+  id         Int      @id @default(autoincrement())
+  key        String   @unique
+  template   String
+  updated_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model rating_history {
+  id         Int      @id @default(autoincrement())
+  user_id    Int
+  game_id    Int
+  elo_before Int
+  elo_after  Int
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  games      games    @relation(fields: [game_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users      users    @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([game_id, user_id], map: "rating_history_game_user_key")
+  @@index([user_id, created_at], map: "rating_history_user_time_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model user_reports {
+  id                                      Int      @id @default(autoincrement())
+  reporter_id                             Int
+  reported_id                             Int
+  game_id                                 Int?
+  reason                                  String
+  status                                  String   @default("OPEN")
+  handled_by_id                           Int?
+  created_at                              DateTime @default(now()) @db.Timestamptz(6)
+  games                                   games?   @relation(fields: [game_id], references: [id], onUpdate: NoAction)
+  users_user_reports_handled_by_idTousers users?   @relation("user_reports_handled_by_idTousers", fields: [handled_by_id], references: [id], onUpdate: NoAction)
+  users_user_reports_reported_idTousers   users    @relation("user_reports_reported_idTousers", fields: [reported_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_user_reports_reporter_idTousers   users    @relation("user_reports_reporter_idTousers", fields: [reporter_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([status])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model users {
+  id                                             Int              @id @default(autoincrement())
+  username                                       String
+  email                                          String           @unique
+  password_hash                                  String
+  role                                           user_role        @default(PLAYER)
+  status                                         user_status      @default(ACTIVE)
+  elo                                            Int              @default(1200)
+  wins                                           Int              @default(0)
+  draws                                          Int              @default(0)
+  losses                                         Int              @default(0)
+  created_at                                     DateTime         @default(now()) @db.Timestamptz(6)
+  ai_usage_logs                                  ai_usage_logs[]
+  audit_logs                                     audit_logs[]
+  chat_messages                                  chat_messages[]
+  friendships_friendships_addressee_idTousers    friendships[]    @relation("friendships_addressee_idTousers")
+  friendships_friendships_requester_idTousers    friendships[]    @relation("friendships_requester_idTousers")
+  games_games_black_idTousers                    games[]          @relation("games_black_idTousers")
+  games_games_white_idTousers                    games[]          @relation("games_white_idTousers")
+  rating_history                                 rating_history[]
+  user_reports_user_reports_handled_by_idTousers user_reports[]   @relation("user_reports_handled_by_idTousers")
+  user_reports_user_reports_reported_idTousers   user_reports[]   @relation("user_reports_reported_idTousers")
+  user_reports_user_reports_reporter_idTousers   user_reports[]   @relation("user_reports_reporter_idTousers")
+}
+
+enum engine_level {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum game_mode {
+  PVP
+  PVE
+}
+
+enum game_result {
+  WHITE_WIN
+  BLACK_WIN
+  DRAW
+}
+
+enum game_status {
+  WAITING
+  ACTIVE
+  FINISHED
+  ABORTED
+}
+
+enum user_role {
+  PLAYER
+  ADMIN
+}
+
+enum user_status {
+  ACTIVE
+  LOCKED
+}
