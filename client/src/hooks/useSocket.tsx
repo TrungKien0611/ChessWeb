@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Socket } from 'socket.io-client';
+import { vi } from '../i18n/vi';
 import { createSocket } from '../socket/socket';
 import { useAuth } from './useAuth';
 
@@ -14,12 +15,6 @@ interface SocketContextValue {
 }
 
 const SocketContext = createContext<SocketContextValue | null>(null);
-
-const ERROR_TEXT: Record<string, string> = {
-  UNAUTHORIZED: 'Chưa đăng nhập',
-  INVALID_TOKEN: 'Phiên đăng nhập hết hạn, hãy đăng nhập lại',
-  ACCOUNT_LOCKED: 'Tài khoản đã bị khóa',
-};
 
 export function SocketProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -53,7 +48,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       setStatus(s.active ? 'reconnecting' : 'disconnected');
     });
     s.on('connect_error', (err) => {
-      setError(ERROR_TEXT[err.message] ?? 'Không kết nối được máy chủ');
+      setError(vi.socketErrors[err.message] ?? vi.errors.network);
       setStatus(s.active ? 'reconnecting' : 'error');
     });
 

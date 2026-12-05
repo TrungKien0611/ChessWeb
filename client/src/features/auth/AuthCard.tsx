@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { defaultPieces } from 'react-chessboard';
 import { getErrorMessage } from '../../api/client';
+import { BrandMark } from '../../components/ui/BrandMark';
 import { useAuth } from '../../hooks/useAuth';
+import { vi } from '../../i18n/vi';
 
 type Mode = 'login' | 'register';
 
@@ -57,6 +58,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const isLogin = mode === 'login';
+  const t = vi.auth;
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -75,14 +77,14 @@ export function AuthCard({ mode }: { mode: Mode }) {
 
   return (
     <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-paper p-8 shadow-sm sm:p-10">
-      <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-moss">
-        <div className="h-7 w-7">{defaultPieces.wN()}</div>
+      <div className="flex justify-center">
+        <BrandMark />
       </div>
-      <p className="mt-3 text-center text-[13px] font-semibold uppercase tracking-[0.28em] text-moss">ROOK</p>
+      <p className="mt-3 text-center text-[13px] font-semibold uppercase tracking-[0.28em] text-moss">{t.brand}</p>
       <h1 className="mt-4 text-center font-serif text-4xl font-medium tracking-tight text-stone-900 sm:text-[2.45rem] sm:leading-[1.15]">
-        Every Move Matters.
+        {t.headline}
       </h1>
-      <p className="mt-2 text-center text-sm text-stone-700">Master your position.</p>
+      <p className="mt-2 text-center text-sm text-stone-700">{t.tagline}</p>
 
       <nav className="mt-7 flex border-b border-stone-200">
         {(['login', 'register'] as const).map((m) => (
@@ -94,36 +96,36 @@ export function AuthCard({ mode }: { mode: Mode }) {
               mode === m ? 'border-stone-900 text-stone-900' : 'border-transparent text-stone-500 hover:text-stone-700'
             }`}
           >
-            {m}
+            {t.tabs[m]}
           </Link>
         ))}
       </nav>
 
       <form onSubmit={onSubmit} className="mt-6 space-y-5">
         {!isLogin && (
-          <Field id="username" label="Username">
-            <input id="username" className={inputCls} placeholder="your_username" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
+          <Field id="username" label={t.username}>
+            <input id="username" className={inputCls} placeholder={t.usernamePlaceholder} value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username" required />
           </Field>
         )}
-        <Field id="email" label="Email address">
+        <Field id="email" label={t.email}>
           <input
             id="email"
             type={isLogin ? 'text' : 'email'}
             className={inputCls}
-            placeholder="you@example.com"
+            placeholder={t.emailPlaceholder}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             autoComplete={isLogin ? 'username' : 'email'}
             required
           />
         </Field>
-        <Field id="password" label="Password">
+        <Field id="password" label={t.password}>
           <div className="relative">
             <input
               id="password"
               type={showPassword ? 'text' : 'password'}
               className={`${inputCls} pr-12`}
-              placeholder={isLogin ? 'Enter your password' : 'Create a password'}
+              placeholder={isLogin ? t.passwordPlaceholderLogin : t.passwordPlaceholderRegister}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               autoComplete={isLogin ? 'current-password' : 'new-password'}
@@ -132,7 +134,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
             <button
               type="button"
               onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-label={showPassword ? t.hidePassword : t.showPassword}
               className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-stone-500 hover:text-stone-800"
             >
               <EyeIcon off={showPassword} />
@@ -144,10 +146,10 @@ export function AuthCard({ mode }: { mode: Mode }) {
           <div className="flex items-center justify-between text-sm">
             <label className="flex cursor-pointer items-center gap-2 text-stone-900">
               <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded border-stone-300 accent-moss" />
-              Remember me
+              {t.remember}
             </label>
             <button type="button" className="font-semibold text-stone-900 hover:underline">
-              Forgot password?
+              {t.forgot}
             </button>
           </div>
         )}
@@ -155,25 +157,25 @@ export function AuthCard({ mode }: { mode: Mode }) {
         {error && <p className="text-sm text-red-600">{error}</p>}
 
         <button type="submit" disabled={busy} className="h-12 w-full rounded-lg bg-moss font-semibold text-white transition hover:bg-moss/90 disabled:cursor-not-allowed disabled:opacity-60">
-          {busy ? 'Please wait...' : isLogin ? 'Sign In' : 'Create Account'}
+          {busy ? t.busy : isLogin ? t.submitLogin : t.submitRegister}
         </button>
       </form>
 
       <div className="my-6 flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.15em] text-stone-500">
         <span className="h-px flex-1 bg-stone-200" />
-        Or continue with
+        {t.orContinueWith}
         <span className="h-px flex-1 bg-stone-200" />
       </div>
 
       <button type="button" className="flex h-12 w-full items-center justify-center gap-3 rounded-lg border border-stone-300 bg-white font-semibold text-stone-900 hover:bg-stone-50">
         <GoogleIcon />
-        Continue with Google
+        {t.google}
       </button>
 
       <p className="mt-6 text-center text-sm text-stone-700">
-        {isLogin ? "Don't have an account? " : 'Already have an account? '}
+        {isLogin ? `${t.noAccount} ` : `${t.haveAccount} `}
         <Link to={isLogin ? '/register' : '/login'} replace className="font-semibold text-stone-900 hover:underline">
-          {isLogin ? 'Create one.' : 'Sign in.'}
+          {isLogin ? t.createOne : t.signIn}
         </Link>
       </p>
     </div>

@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { vi } from '../i18n/vi';
 import type { ApiResponse } from '../types';
 
 export const TOKEN_KEY = 'token';
@@ -16,7 +17,7 @@ api.interceptors.request.use((config) => {
 export const getErrorMessage = (err: unknown): string => {
   if (axios.isAxiosError<ApiResponse<unknown>>(err)) {
     if (err.response?.data?.error?.message) return err.response.data.error.message;
-    if (!err.response) return 'Không kết nối được máy chủ';
+    if (!err.response) return vi.errors.network;
   }
-  return 'Có lỗi xảy ra, vui lòng thử lại';
+  return vi.errors.generic;
 };
