@@ -29,6 +29,7 @@ Thumbs.db
 coverage/
 
 # Stockfish binaries
+server/engines/
 *.exe
 *.dll
 *.so

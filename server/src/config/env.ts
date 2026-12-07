@@ -9,6 +9,7 @@ const schema = z.object({
   DATABASE_URL: z.string().min(1, 'thiếu DATABASE_URL'),
   JWT_SECRET: z.string().min(16, 'JWT_SECRET phải dài ít nhất 16 ký tự'),
   JWT_EXPIRES_IN: z.string().default('7d'),
+  STOCKFISH_PATH: z.string().optional(),
 });
 
 const parsed = schema.safeParse(process.env);
