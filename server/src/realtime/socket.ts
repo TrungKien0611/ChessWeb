@@ -1,15 +1,19 @@
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { env } from '../config/env';
+import { gameManager } from '../game/GameManager';
 import type { AuthUser } from '../types/express';
 import { AppError } from '../utils/AppError';
 import { authenticate } from '../utils/authenticate';
 import { clientEvents, fail, ok } from './events';
-import type { Ack } from './events';
+import type { ClientEventName } from './events';
+import { registerGameHandlers } from './handlers/game.handler';
+import { handle, reply } from './handlers/handle';
+import { registerRoomHandlers } from './handlers/room.handler';
+import { gameRoom, userRoom } from './rooms';
 
-const reply = (cb: unknown, ack: Ack) => {
-  if (typeof cb === 'function') cb(ack);
-};
+// Các sự kiện đã có handler thật; phần còn lại tạm trả NOT_IMPLEMENTED (sau khi kiểm tra payload)
+const IMPLEMENTED = new Set<ClientEventName>(['room:create', 'room:join', 'game:move']);
 
 export const initSocket = (httpServer: HttpServer) => {
   const io = new Server(httpServer, { cors: { origin: env.CLIENT_URL } });
@@ -28,23 +32,25 @@ export const initSocket = (httpServer: HttpServer) => {
 
   io.on('connection', (socket) => {
     const user = socket.data.user as AuthUser;
-    socket.join(`user:${user.id}`);
+    socket.join(userRoom(user.id));
+    const current = gameManager.findActiveByUser(user.id);
+    if (current) socket.join(gameRoom(current.gameId)); // tab mới / kết nối lại nhận được sự kiện của ván đang chơi
     console.log(`[socket] ${user.username} kết nối (${socket.id})`);
-    socket.on('disconnect', (reason) => console.log(`[socket] ${user.username} ngắt: ${reason}`));
+
+    socket.on('disconnect', async (reason) => {
+      console.log(`[socket] ${user.username} ngắt: ${reason}`);
+      // Hết tab nào còn mở thì hủy phòng đang chờ (chưa có sự kiện hủy phòng)
+      if ((await io.in(userRoom(user.id)).fetchSockets()).length > 0) return;
+      const room = gameManager.removeWaitingRoom(user.id);
+      if (room) console.log(`[game] hủy phòng ${room.code} vì ${user.username} đã ngắt kết nối`);
+    });
 
     socket.on('debug:ping', (cb) => reply(cb, ok({ serverTime: Date.now() })));
 
-    // Tạm thời: kiểm tra payload bằng Zod rồi trả NOT_IMPLEMENTED. Sẽ thay bằng handlers/ thật ở các bước sau.
-    for (const [name, schema] of Object.entries(clientEvents)) {
-      socket.on(name, (...args: unknown[]) => {
-        const cb = args[args.length - 1];
-        const payload = typeof args[0] === 'function' ? undefined : args[0];
-        const result = schema.safeParse(payload ?? {});
-        if (!result.success) {
-          return reply(cb, fail('VALIDATION_ERROR', result.error.issues.map((i) => i.message).join('; ')));
-        }
-        reply(cb, fail('NOT_IMPLEMENTED', 'Chưa làm'));
-      });
+    registerRoomHandlers(io, socket);
+    registerGameHandlers(io, socket);
+    for (const name of Object.keys(clientEvents) as ClientEventName[]) {
+      if (!IMPLEMENTED.has(name)) handle(socket, name, () => fail('NOT_IMPLEMENTED', 'Chưa làm'));
     }
   });
 
