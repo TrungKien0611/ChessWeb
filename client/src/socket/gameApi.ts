@@ -1,0 +1,60 @@
+import type { Socket } from 'socket.io-client';
+import type {
+  Ack,
+  GameMoveOk,
+  GameMovePayload,
+  GameMoveRejected,
+  GameStart,
+  RoomCreatePayload,
+  RoomCreateResult,
+  RoomJoinPayload,
+} from '../types/game';
+
+// Mọi lệnh gọi socket của ván cờ nằm ở file này; component chỉ gọi các hàm bên dưới.
+
+const ACK_TIMEOUT_MS = 5000;
+const CANCEL_RECONNECT_DELAY_MS = 600;
+
+const fail = (code: string): Ack<never> => ({ ok: false, error: { code, message: code } });
+
+const request = <T>(socket: Socket | null, event: string, payload: unknown): Promise<Ack<T>> =>
+  new Promise((resolve) => {
+    if (!socket?.connected) return resolve(fail('NOT_CONNECTED'));
+    socket.timeout(ACK_TIMEOUT_MS).emit(event, payload, (err: Error | null, ack: Ack<T>) => resolve(err ? fail('TIMEOUT') : ack));
+  });
+
+// Đăng ký lắng nghe; hàm trả về dùng để gỡ đúng listener này (không đụng listener của nơi khác).
+const listen = <T>(socket: Socket, event: string, handler: (payload: T) => void): (() => void) => {
+  socket.on(event, handler as (...args: unknown[]) => void);
+  return () => {
+    socket.off(event, handler as (...args: unknown[]) => void);
+  };
+};
+
+// ---- Gửi lên server ----
+export const createRoom = (socket: Socket | null, payload: RoomCreatePayload) => request<RoomCreateResult>(socket, 'room:create', payload);
+
+export const joinRoom = (socket: Socket | null, payload: RoomJoinPayload) => request<{ gameId: number }>(socket, 'room:join', payload);
+
+export const sendMove = (socket: Socket | null, payload: GameMovePayload) => request<{ ply: number }>(socket, 'game:move', payload);
+
+/**
+ * Hủy phòng đang chờ. Server chưa có sự kiện hủy phòng; nó chỉ tự hủy phòng chờ khi người tạo ngắt hết kết nối.
+ * Nên ngắt socket, đợi server xử lý ngắt, rồi kết nối lại.
+ */
+export const cancelWaitingRoom = async (socket: Socket | null): Promise<void> => {
+  if (!socket) return;
+  socket.disconnect();
+  await new Promise((resolve) => setTimeout(resolve, CANCEL_RECONNECT_DELAY_MS));
+  socket.connect();
+};
+
+// ---- Nhận từ server ----
+export const onGameStart = (socket: Socket, handler: (p: GameStart) => void) => listen(socket, 'game:start', handler);
+export const onMoveOk = (socket: Socket, handler: (p: GameMoveOk) => void) => listen(socket, 'game:move_ok', handler);
+export const onMoveRejected = (socket: Socket, handler: (p: GameMoveRejected) => void) => listen(socket, 'game:move_rejected', handler);
+export const onSocketDisconnect = (socket: Socket, handler: () => void) => listen(socket, 'disconnect', handler);
+
+/** Đổi lỗi của ack thành câu tiếng Việt; mã không có trong bảng thì dùng thông báo server gửi (đã là tiếng Việt). */
+export const ackErrorMessage = (error: { code: string; message: string }, table: Record<string, string>, fallback: string): string =>
+  table[error.code] ?? (error.message && error.message !== error.code ? error.message : fallback);
