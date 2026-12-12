@@ -2,6 +2,7 @@ import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { env } from '../config/env';
 import { gameManager } from '../game/GameManager';
+import { GameService } from '../game/GameService';
 import type { AuthUser } from '../types/express';
 import { AppError } from '../utils/AppError';
 import { authenticate } from '../utils/authenticate';
@@ -13,10 +14,11 @@ import { registerRoomHandlers } from './handlers/room.handler';
 import { gameRoom, userRoom } from './rooms';
 
 // Các sự kiện đã có handler thật; phần còn lại tạm trả NOT_IMPLEMENTED (sau khi kiểm tra payload)
-const IMPLEMENTED = new Set<ClientEventName>(['room:create', 'room:join', 'game:move']);
+const IMPLEMENTED = new Set<ClientEventName>(['room:create', 'room:join', 'game:move', 'game:resign', 'game:offer_draw', 'game:accept_draw', 'game:decline_draw']);
 
 export const initSocket = (httpServer: HttpServer) => {
   const io = new Server(httpServer, { cors: { origin: env.CLIENT_URL } });
+  const service = new GameService(io);
 
   // Xác thực JWT ngay lúc bắt tay: client gửi auth: { token }
   io.use(async (socket, next) => {
@@ -41,14 +43,19 @@ export const initSocket = (httpServer: HttpServer) => {
       console.log(`[socket] ${user.username} ngắt: ${reason}`);
       // Hết tab nào còn mở thì hủy phòng đang chờ (chưa có sự kiện hủy phòng)
       if ((await io.in(userRoom(user.id)).fetchSockets()).length > 0) return;
-      const room = gameManager.removeWaitingRoom(user.id);
-      if (room) console.log(`[game] hủy phòng ${room.code} vì ${user.username} đã ngắt kết nối`);
+      // Ván đang chơi thì giữ nguyên, đồng hồ vẫn chạy (chưa có vào lại ván)
+      try {
+        const room = await service.cancelWaiting(user.id);
+        if (room) console.log(`[game] hủy phòng ${room.code} vì ${user.username} đã ngắt kết nối`);
+      } catch (err) {
+        console.error('[game] lỗi khi hủy phòng chờ:', err);
+      }
     });
 
     socket.on('debug:ping', (cb) => reply(cb, ok({ serverTime: Date.now() })));
 
-    registerRoomHandlers(io, socket);
-    registerGameHandlers(io, socket);
+    registerRoomHandlers(io, socket, service);
+    registerGameHandlers(socket, service);
     for (const name of Object.keys(clientEvents) as ClientEventName[]) {
       if (!IMPLEMENTED.has(name)) handle(socket, name, () => fail('NOT_IMPLEMENTED', 'Chưa làm'));
     }

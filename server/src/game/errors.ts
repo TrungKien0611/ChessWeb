@@ -6,7 +6,10 @@ export type GameErrorCode =
   | 'NOT_YOUR_GAME'
   | 'NOT_YOUR_TURN'
   | 'GAME_NOT_ACTIVE'
-  | 'ILLEGAL_MOVE';
+  | 'ILLEGAL_MOVE'
+  | 'DRAW_PENDING'
+  | 'DRAW_OFFER_LIMIT'
+  | 'NO_DRAW_OFFER';
 
 export class GameError extends Error {
   constructor(

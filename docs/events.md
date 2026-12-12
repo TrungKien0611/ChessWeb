@@ -1,6 +1,6 @@
 # Đặc tả sự kiện Socket.IO
 
-Nguồn: `server/src/realtime/events.ts`, `server/src/realtime/socket.ts`. Cập nhật: 05/12/2026.
+Nguồn: `server/src/realtime/events.ts`, `server/src/realtime/socket.ts`, `server/src/game/GameService.ts`. Cập nhật: 12/12/2026.
 Ký hiệu: ✅ đã có trong code · ⏳ chưa làm (dự kiến).
 
 ## 1. Kết nối
@@ -12,7 +12,7 @@ Ký hiệu: ✅ đã có trong code · ⏳ chưa làm (dự kiến).
 const socket = io('http://localhost:4000', { auth: { token } });
 ```
 
-- Server kiểm tra token ngay lúc bắt tay. Hợp lệ thì gắn `socket.data.user = { id, username, email, role, status, elo }` và cho socket vào room `user:<id>` (gửi riêng cho một người, kể cả khi mở nhiều tab).
+- Server kiểm tra token ngay lúc bắt tay. Hợp lệ thì gắn `socket.data.user = { id, username, email, role, status, elo }` và cho socket vào room `user:<id>` (gửi riêng cho một người, kể cả khi mở nhiều tab). Nếu người đó đang có ván chờ/đang chơi, socket cũng vào room `game:<id>` của ván.
 - Bị từ chối: client nhận `connect_error`, `err.message` là một trong các mã sau.
 
 | Mã (`err.message`) | Khi nào | Tự kết nối lại |
@@ -35,11 +35,11 @@ const socket = io('http://localhost:4000', { auth: { token } });
 | Thành công | `{ "ok": true, "data": { ... } }` (`data` có thể vắng) |
 | Thất bại | `{ "ok": false, "error": { "code": "...", "message": "..." } }` |
 
-- Mọi payload được kiểm tra bằng Zod trước khi xử lý. Sai thì ack `VALIDATION_ERROR`, `message` là các lỗi nối bằng `; `.
+- Mọi payload được kiểm tra bằng Zod trước khi xử lý, handler nhận kết quả đã biến đổi (cắt khoảng trắng, đổi HOA, giá trị mặc định). Sai thì ack `VALIDATION_ERROR`, `message` là các lỗi nối bằng `; `.
 - Chỉ truyền `ack` mà không có payload: coi như payload `{}`.
-- Zod có biến đổi (cắt khoảng trắng, đổi chữ HOA, giá trị mặc định) nhưng **handler hiện chưa dùng kết quả đã biến đổi**.
-- ⚠️ Hiện tại payload hợp lệ của mọi sự kiện bên dưới đều nhận ack `{ ok: false, error: { code: "NOT_IMPLEMENTED", message: "Chưa làm" } }`. Server chưa phát sự kiện nào cho client.
-- Kiểu sai (ví dụ `gameId` là chuỗi) trả đúng thông báo "Thiếu ..." của trường đó. Riêng `rated` sai kiểu trả thông báo mặc định của Zod: `Invalid input: expected boolean, received string`.
+- Sự kiện chưa làm (`game:rejoin`, `chat:send`): payload hợp lệ nhận ack `NOT_IMPLEMENTED`.
+- Mọi thao tác trong **một ván** (nước đi, hết giờ, đầu hàng, xin hòa...) được server xử lý **tuần tự** theo `gameId`.
+- Đồng hồ và mọi thời điểm do **server** quyết định (`Date.now()` của server). Client không gửi thời gian.
 
 ## 3. Client → Server
 
@@ -48,64 +48,73 @@ const socket = io('http://localhost:4000', { auth: { token } });
 | Sự kiện | Trường | Kiểu | Bắt buộc | Quy tắc | Thông báo lỗi |
 |---|---|---|---|---|---|
 | `debug:ping` ✅ | (không có) | | | | |
-| `room:create` | `timeControl` | string | có | `"3+2"`, `"5+0"` hoặc `"10+0"` | Bộ thời gian không hợp lệ |
+| `room:create` ✅ | `timeControl` | string | có | `"3+2"`, `"5+0"`, `"10+0"` (dạng `phút+giây thưởng`). Khi `NODE_ENV` khác `production` còn có `"0.1+0"` (6 giây, chỉ để kiểm thử) | Bộ thời gian không hợp lệ |
 | | `color` | string | không | `"white"`, `"black"`, `"random"`; mặc định `random` | Màu quân không hợp lệ |
 | | `rated` | boolean | không | mặc định `false` | (mặc định của Zod) |
-| `room:join` | `code` | string | có | cắt khoảng trắng, đổi HOA, đúng `^[A-Z0-9]{6}$` | Thiếu mã phòng / Mã phòng gồm 6 ký tự chữ hoặc số |
-| `game:rejoin` | `gameId` | number | không | số nguyên dương; bỏ trống thì tìm ván đang chơi của người đó | gameId không hợp lệ / Thiếu gameId |
-| `game:move` | `gameId` | number | có | số nguyên dương | Thiếu gameId / gameId không hợp lệ |
+| `room:join` ✅ | `code` | string | có | cắt khoảng trắng, đổi HOA, đúng `^[A-Z0-9]{6}$` | Thiếu mã phòng / Mã phòng gồm 6 ký tự chữ hoặc số |
+| `game:rejoin` ⏳ | `gameId` | number | không | số nguyên dương; bỏ trống thì tìm ván đang chơi của người đó | gameId không hợp lệ / Thiếu gameId |
+| `game:move` ✅ | `gameId` | number | có | số nguyên dương | Thiếu gameId / gameId không hợp lệ |
 | | `from` | string | có | `^[a-h][1-8]$` | Thiếu ô cờ / Ô cờ không hợp lệ |
 | | `to` | string | có | `^[a-h][1-8]$` | Thiếu ô cờ / Ô cờ không hợp lệ |
 | | `promotion` | string | không | `"q"`, `"r"`, `"b"` hoặc `"n"` | Quân phong cấp không hợp lệ |
-| `game:resign` | `gameId` | number | có | số nguyên dương | như trên |
-| `game:draw_offer` | `gameId` | number | có | số nguyên dương | như trên |
-| `game:draw_respond` | `gameId` | number | có | số nguyên dương | như trên |
-| | `accept` | boolean | có | `true` chấp nhận, `false` từ chối | Thiếu accept |
-| `chat:send` | `gameId` | number | có | số nguyên dương | như trên |
+| `game:resign` ✅ | `gameId` | number | có | số nguyên dương | như trên |
+| `game:offer_draw` ✅ | `gameId` | number | có | số nguyên dương | như trên |
+| `game:accept_draw` ✅ | `gameId` | number | có | số nguyên dương | như trên |
+| `game:decline_draw` ✅ | `gameId` | number | có | số nguyên dương | như trên |
+| `chat:send` ⏳ | `gameId` | number | có | số nguyên dương | như trên |
 | | `text` | string | có | cắt khoảng trắng, 1-500 ký tự | Thiếu nội dung / Tin nhắn trống / Tin nhắn tối đa 500 ký tự |
+
+> Đổi so với bản 05/12: `game:draw_offer` và `game:draw_respond { accept }` được thay bằng ba sự kiện `game:offer_draw`, `game:accept_draw`, `game:decline_draw`.
 
 ### 3.2 Phản hồi và lỗi
 
-Mọi sự kiện đều có thể trả `VALIDATION_ERROR` (✅) và `INTERNAL_ERROR` (⏳). Cột "Ack thành công" và "Lỗi có thể gặp" là ⏳ dự kiến.
+Mọi sự kiện đều có thể trả `VALIDATION_ERROR` và `INTERNAL_ERROR` (lỗi máy chủ, ví dụ ghi CSDL thất bại; khi đó trạng thái ván được hoàn lại như chưa xảy ra gì).
 
-| Sự kiện | Ack hiện tại | Ack thành công (⏳ dự kiến) | Lỗi có thể gặp (⏳ dự kiến) |
-|---|---|---|---|
-| `debug:ping` ✅ | `ok`, `data: { serverTime }` (ms) | như hiện tại | không |
-| `room:create` | `NOT_IMPLEMENTED` | `data: { gameId, code }` | `ALREADY_IN_GAME` |
-| `room:join` | `NOT_IMPLEMENTED` | `data: { gameId }` | `NOT_FOUND`, `ROOM_FULL`, `ALREADY_IN_GAME` |
-| `game:rejoin` | `NOT_IMPLEMENTED` | `data: GameState` (mục 5) | `NOT_FOUND` |
-| `game:move` | `NOT_IMPLEMENTED` | `data: { ply }` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE`, `NOT_YOUR_TURN`, `ILLEGAL_MOVE` |
-| `game:resign` | `NOT_IMPLEMENTED` | không có `data` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE` |
-| `game:draw_offer` | `NOT_IMPLEMENTED` | không có `data` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE` |
-| `game:draw_respond` | `NOT_IMPLEMENTED` | không có `data` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE` |
-| `chat:send` | `NOT_IMPLEMENTED` | `data: { id }` | `NOT_FOUND`, `NOT_YOUR_GAME`, `RATE_LIMITED` |
+| Sự kiện | Ack thành công | Lỗi có thể gặp |
+|---|---|---|
+| `debug:ping` ✅ | `data: { serverTime }` (ms) | không |
+| `room:create` ✅ | `data: { gameId, code }` | `ALREADY_IN_GAME` |
+| `room:join` ✅ | `data: { gameId }` | `NOT_FOUND`, `ROOM_FULL`, `CANNOT_JOIN_OWN_ROOM`, `ALREADY_IN_GAME` |
+| `game:rejoin` ⏳ | `data: GameState` | `NOT_FOUND` |
+| `game:move` ✅ | `data: { ply }` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE`, `NOT_YOUR_TURN`, `ILLEGAL_MOVE` |
+| `game:resign` ✅ | không có `data` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE` |
+| `game:offer_draw` ✅ | không có `data` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE`, `DRAW_PENDING`, `DRAW_OFFER_LIMIT` |
+| `game:accept_draw` ✅ | không có `data` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE`, `NO_DRAW_OFFER` |
+| `game:decline_draw` ✅ | không có `data` | như `game:accept_draw` |
+| `chat:send` ⏳ | `data: { id }` | `NOT_FOUND`, `NOT_YOUR_GAME`, `RATE_LIMITED` |
 
-## 4. Server → Client (⏳ chưa làm, tất cả là dự kiến)
+Khi `game:move` bị từ chối vì lỗi luật/lượt (mã thuộc `GameError`) và người gửi thuộc ván, server còn gửi riêng cho người đó sự kiện `game:move_rejected` (mục 4).
+
+## 4. Server → Client
 
 Thời gian và đồng hồ tính bằng mili-giây. `serverTime` là `Date.now()` của server lúc gửi.
+Sự kiện của ván gửi vào room `game:<id>` (cả hai người, mọi tab), trừ khi ghi khác.
 
-| Sự kiện | Gửi cho | Payload dự kiến |
-|---|---|---|
-| `room:created` | Người tạo phòng (mọi tab) | `{ gameId, code, timeControl, color, rated }` |
-| `game:start` | Cả hai người khi đủ 2 bên (hoặc người chơi khi bắt đầu đấu máy) | `GameState` |
-| `game:state` | Người vừa gửi `game:rejoin` | `GameState` |
-| `game:move_ok` | Cả hai người | `{ gameId, ply, san, uci, fen, turn, clocks, serverTime }` |
-| `game:move_rejected` | Người đi sai | `{ gameId, fen, reason }` (kèm ack `ILLEGAL_MOVE`; `fen` để client đặt lại bàn cờ) |
-| `game:clock` | Cả hai người | `{ gameId, turn, clocks, serverTime }` (đồng bộ lại đồng hồ) |
-| `game:over` | Cả hai người | `{ gameId, result, endReason, elo }` |
-| `opponent:presence` | Người còn lại | `{ gameId, online }` |
-| `chat:message` | Cả hai người | `{ id, gameId, senderId, senderName, text, createdAt }` |
-| `game:draw_offered` | Người còn lại | `{ gameId, by }` |
+| Sự kiện | Gửi cho | Payload | Trạng thái |
+|---|---|---|---|
+| `game:start` | Mỗi người chơi, qua room `user:<id>`, khi người thứ hai vào phòng | `GameState` (mục 5), `color` là màu của người nhận | ✅ |
+| `game:move_ok` | Cả hai người | `{ gameId, ply, san, uci, fen, turn, clocks, isCheck, isGameOver, gameOverReason?, serverTime }` | ✅ |
+| `game:move_rejected` | Chỉ người đi sai (socket gửi) | `{ gameId, fen, code, reason }`. `fen` là thế cờ hiện tại của server để client đặt lại bàn cờ | ✅ |
+| `game:over` | Cả hai người | `{ gameId, result, reason, winner, clocks, elo, serverTime }` | ✅ |
+| `game:draw_offered` | Cả hai người | `{ gameId, by }` | ✅ |
+| `game:draw_declined` | Cả hai người | `{ gameId, by }` (`by` = bên từ chối) | ✅ |
+| `game:draw_cancelled` | Cả hai người | `{ gameId }` (lời xin hòa hết hiệu lực vì có nước đi) | ✅ |
+| `game:state` | Người vừa gửi `game:rejoin` | `GameState` | ⏳ |
+| `opponent:presence` | Người còn lại | `{ gameId, online }` | ⏳ |
+| `chat:message` | Cả hai người | `{ id, gameId, senderId, senderName, text, createdAt }` | ⏳ |
 
 Giá trị:
-- `turn`: `"w"` hoặc `"b"`. `clocks`: `{ white, black }`.
-- `result`: `WHITE_WIN`, `BLACK_WIN` hoặc `DRAW`.
-- `endReason`: `checkmate`, `timeout`, `resign`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`, `agreement`.
-- `elo`: `{ white: { before, after }, black: { before, after } }`, hoặc `null` nếu ván không tính Elo.
-- `by`: `"white"` hoặc `"black"`. `online`: boolean.
-- `createdAt`: chuỗi ISO 8601.
+- `turn`: `"w"` hoặc `"b"` (lượt của **bên kế tiếp**). `clocks`: `{ white, black }`, thời gian còn lại tại `serverTime`.
+- `gameOverReason` (trong `game:move_ok`, chỉ khi ván kết thúc ngay sau nước này): `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`.
+- `game:over.result`: `"1-0"` (trắng thắng), `"0-1"` (đen thắng) hoặc `"1/2-1/2"` (hòa).
+- `game:over.reason`: `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`, `timeout`, `resign`, `agreement`.
+- `game:over.winner`: `"white"`, `"black"` hoặc `null` (hòa).
+- `game:over.elo`: luôn `null` (chưa tính Elo). Sau này: `{ white: { before, after }, black: { before, after } }`.
+- `by`: `"white"` hoặc `"black"`.
+- Khi nước đi kết thúc ván, server phát `game:move_ok` trước rồi `game:over`. `game:over` được phát **đúng một lần** cho mỗi ván.
+- Không có sự kiện `game:clock` riêng: đồng hồ nằm trong `game:start`, `game:move_ok` và `game:over`. Client tự đếm ngược giữa các sự kiện (xem mục 7).
 
-## 5. `GameState` (⏳ dự kiến)
+## 5. `GameState` (payload của `game:start`)
 
 ```json
 {
@@ -117,15 +126,20 @@ Giá trị:
   "moves": [{ "ply": 1, "san": "e4", "uci": "e2e4" }],
   "turn": "b",
   "clocks": { "white": 178000, "black": 180000 },
+  "drawOfferBy": null,
+  "result": null,
+  "reason": null,
   "players": {
     "white": { "id": 2, "username": "player1", "elo": 1200 },
     "black": { "id": 3, "username": "player2", "elo": 1200 }
   },
+  "timeControl": "3+2",
+  "rated": false,
   "serverTime": 1764662400000
 }
 ```
 
-`color` là màu của người nhận. Đấu máy: bên của máy có `players.<màu>` là `null`.
+`color` là màu của người nhận. `drawOfferBy`: bên đang xin hòa (`"white"`/`"black"`) hoặc `null`. `result`, `reason`: có giá trị khi ván đã kết thúc. Đấu máy (⏳): bên của máy có `players.<màu>` là `null`.
 
 ## 6. Mã lỗi
 
@@ -134,14 +148,57 @@ Giá trị:
 | `UNAUTHORIZED` | Bắt tay | Không gửi token | ✅ |
 | `INVALID_TOKEN` | Bắt tay | Token sai/hết hạn/người dùng không còn | ✅ |
 | `ACCOUNT_LOCKED` | Bắt tay | Tài khoản bị khóa | ✅ |
-| `INTERNAL_ERROR` | Bắt tay, ack | Lỗi máy chủ | ✅ bắt tay · ⏳ ack |
+| `INTERNAL_ERROR` | Bắt tay, ack | Lỗi máy chủ | ✅ |
 | `VALIDATION_ERROR` | Ack | Payload sai Zod | ✅ |
 | `NOT_IMPLEMENTED` | Ack | Sự kiện chưa làm (tạm thời) | ✅ |
-| `NOT_FOUND` | Ack | Không có ván hoặc phòng | ⏳ |
-| `ROOM_FULL` | Ack | Phòng đã đủ người hoặc không còn chờ | ⏳ |
-| `ALREADY_IN_GAME` | Ack | Người chơi đang có ván khác | ⏳ |
-| `NOT_YOUR_GAME` | Ack | Người gửi không thuộc ván | ⏳ |
-| `NOT_YOUR_TURN` | Ack | Chưa đến lượt | ⏳ |
-| `GAME_NOT_ACTIVE` | Ack | Ván chưa bắt đầu hoặc đã kết thúc | ⏳ |
-| `ILLEGAL_MOVE` | Ack | Nước đi sai luật | ⏳ |
+| `NOT_FOUND` | Ack | Không có ván hoặc phòng | ✅ |
+| `ROOM_FULL` | Ack | Phòng đã đủ người hoặc không còn chờ | ✅ |
+| `CANNOT_JOIN_OWN_ROOM` | Ack | Vào phòng do chính mình tạo | ✅ |
+| `ALREADY_IN_GAME` | Ack | Người chơi đang có ván hoặc phòng chờ khác | ✅ |
+| `NOT_YOUR_GAME` | Ack | Người gửi không thuộc ván | ✅ |
+| `NOT_YOUR_TURN` | Ack | Chưa đến lượt | ✅ |
+| `GAME_NOT_ACTIVE` | Ack | Ván chưa bắt đầu hoặc đã kết thúc (kể cả nước đến sau khi đã hết giờ) | ✅ |
+| `ILLEGAL_MOVE` | Ack | Nước đi sai luật, thiếu/thừa quân phong cấp | ✅ |
+| `DRAW_PENDING` | Ack | Đang có lời xin hòa chưa được trả lời | ✅ |
+| `DRAW_OFFER_LIMIT` | Ack | Bên này đã xin hòa ở số nước hiện tại, phải đi thêm một nước mới xin lại được | ✅ |
+| `NO_DRAW_OFFER` | Ack | Không có lời xin hòa của đối thủ để chấp nhận/từ chối | ✅ |
 | `RATE_LIMITED` | Ack | Gửi quá nhanh (chat) | ⏳ |
+
+## 7. Đồng hồ
+
+- Bộ thời gian `"<phút>+<giây thưởng>"`: `3+2` = 180 000 ms, cộng 2 000 ms sau mỗi nước đi của người đó. `0.1+0` = 6 000 ms (chỉ môi trường không phải production).
+- Server lưu `time[white]`, `time[black]` (còn lại tại lúc ghi) và `turn_started_at`. Bên đang đi còn lại `time − (now − turn_started_at)`; bên kia đứng yên.
+- **Cách tính giờ đơn giản đã chọn:** đồng hồ của bên đi trước (thường là Trắng) chạy **ngay từ lúc `game:start`**, tức là nước đầu tiên cũng bị tính giờ. Không có giai đoạn "chưa tính giờ" cho nước đầu.
+- Khi nhận nước đi hợp lệ: `đã dùng = now − turn_started_at`; trừ vào đồng hồ người vừa đi, cộng giây thưởng, đặt `turn_started_at = now`, hủy hẹn giờ cũ và đặt hẹn giờ mới (`setTimeout`) cho bên kia.
+- **Hết giờ:** hẹn giờ nổ thì ván kết thúc với `reason: "timeout"`. Nếu đối thủ còn tốt, xe hoặc hậu, hoặc từ hai quân nhẹ (mã/tượng) trở lên thì đối thủ thắng; ngược lại hòa (`1/2-1/2`). Nước đi đến đúng lúc đã hết giờ (hẹn giờ chưa kịp chạy) cũng bị xử hết giờ và trả `GAME_NOT_ACTIVE`.
+- **Mất kết nối:** ván và đồng hồ vẫn chạy. Đối thủ hết giờ thì ván tự kết thúc. Chưa có vào lại ván (`game:rejoin` ⏳).
+- Client gửi gì cũng không ảnh hưởng đồng hồ. Số hiển thị ở client chỉ là ước tính từ `clocks` và `serverTime` của sự kiện gần nhất.
+
+## 8. Kết thúc ván
+
+Mọi cách kết thúc đều phát `game:over` một lần, rồi từ chối mọi `game:move`, `game:resign`, `game:offer_draw`, `game:accept_draw`, `game:decline_draw` với `GAME_NOT_ACTIVE`.
+
+| Cách | `result` | `reason` | `winner` |
+|---|---|---|---|
+| Chiếu hết | bên vừa đi thắng | `checkmate` | bên vừa đi |
+| Hết nước đi, thiếu quân, lặp 3 lần, 50 nước | `1/2-1/2` | `stalemate`, `insufficient_material`, `threefold`, `fifty_move` | `null` |
+| Hết giờ | thắng hoặc hòa (mục 7) | `timeout` | đối thủ hoặc `null` |
+| Đầu hàng (`game:resign`) | đối thủ thắng | `resign` | đối thủ |
+| Thỏa thuận hòa | `1/2-1/2` | `agreement` | `null` |
+
+**Xin hòa:** `game:offer_draw` → cả hai nhận `game:draw_offered`. Bên kia gửi `game:accept_draw` (ván hòa) hoặc `game:decline_draw` (cả hai nhận `game:draw_declined`). Mỗi bên chỉ xin một lần ở mỗi số nước đã đi (`DRAW_OFFER_LIMIT`); đang có lời xin chưa trả lời thì không xin thêm (`DRAW_PENDING`); không tự chấp nhận lời của mình (`NO_DRAW_OFFER`). Bất kỳ nước đi nào cũng hủy lời xin hòa đang chờ và phát `game:draw_cancelled`.
+
+## 9. Lưu CSDL
+
+| Thời điểm | Ghi vào |
+|---|---|
+| `room:create` | `games`: dòng mới `WAITING` (có `room_code`, người tạo ở cột `white_id` hoặc `black_id`). **`gameId` chính là `games.id`** |
+| Người thứ hai vào (`game:start`) | `games`: `ACTIVE`, đủ `white_id`/`black_id`, `started_at`, đồng hồ, `turn_started_at` |
+| Mỗi nước đi | `moves` (ply, san, uci, `fen_after`, `time_spent_ms`, `clock_after_ms`) và `games` (fen, đồng hồ, `turn_started_at`) trong **một transaction** |
+| Ván kết thúc | `games`: `FINISHED`, `result` (`WHITE_WIN`/`BLACK_WIN`/`DRAW`), `end_reason`, `pgn` (có tiêu đề), `ended_at`, `turn_started_at = null`. Nếu kết thúc bằng nước đi thì nằm trong transaction của nước đó |
+| Người tạo ngắt kết nối khi phòng còn chờ | `games`: `ABORTED`, `ended_at` |
+| Server khởi động | Mọi ván `WAITING`/`ACTIVE` còn sót từ lần chạy trước chuyển `ABORTED` (chưa có khôi phục ván) |
+
+Ghi CSDL thất bại thì trạng thái trong bộ nhớ được hoàn lại, ack `INTERNAL_ERROR`, không phát sự kiện. Chưa tính Elo.
+
+Ánh xạ kết quả: socket dùng `1-0`/`0-1`/`1/2-1/2`, CSDL dùng `WHITE_WIN`/`BLACK_WIN`/`DRAW`.

@@ -1,40 +1,42 @@
-import type { Server, Socket } from 'socket.io';
+import type { Socket } from 'socket.io';
 import { GameError } from '../../game/errors';
 import { gameManager } from '../../game/GameManager';
+import type { GameService } from '../../game/GameService';
 import type { AuthUser } from '../../types/express';
 import { ok } from '../events';
-import { gameRoom } from '../rooms';
 import { handle } from './handle';
 
-export function registerGameHandlers(io: Server, socket: Socket) {
+export function registerGameHandlers(socket: Socket, service: GameService) {
   const user = socket.data.user as AuthUser;
 
-  handle(socket, 'game:move', ({ gameId, from, to, promotion }) => {
-    const session = gameManager.getById(gameId);
-    if (!session) throw new GameError('NOT_FOUND', 'Không tìm thấy ván');
-
+  handle(socket, 'game:move', async ({ gameId, from, to, promotion }) => {
     try {
-      const { move, turn, isCheck, isGameOver, gameOverReason } = session.playMove(user.id, { from, to, promotion });
-      io.to(gameRoom(gameId)).emit('game:move_ok', {
-        gameId,
-        ply: move.ply,
-        san: move.san,
-        uci: move.uci,
-        fen: move.fen,
-        turn,
-        clocks: null, // chưa có đồng hồ
-        isCheck,
-        isGameOver,
-        ...(gameOverReason && { gameOverReason }),
-        serverTime: Date.now(),
-      });
-      return ok({ ply: move.ply });
+      const { move } = await service.move(user.id, gameId, { from, to, promotion });
+      return ok({ ply: move.ply }); // game:move_ok do GameService phát cho cả phòng
     } catch (err) {
       // Chỉ gửi thế cờ cho người trong ván, không để người ngoài dò được ván của người khác
-      if (err instanceof GameError && session.colorOf(user.id)) {
+      const session = gameManager.getById(gameId);
+      if (err instanceof GameError && session?.colorOf(user.id)) {
         socket.emit('game:move_rejected', { gameId, fen: session.fen, code: err.code, reason: err.message });
       }
       throw err;
     }
+  });
+
+  handle(socket, 'game:resign', async ({ gameId }) => {
+    await service.resign(user.id, gameId);
+    return ok();
+  });
+  handle(socket, 'game:offer_draw', async ({ gameId }) => {
+    await service.offerDraw(user.id, gameId);
+    return ok();
+  });
+  handle(socket, 'game:accept_draw', async ({ gameId }) => {
+    await service.acceptDraw(user.id, gameId);
+    return ok();
+  });
+  handle(socket, 'game:decline_draw', async ({ gameId }) => {
+    await service.declineDraw(user.id, gameId);
+    return ok();
   });
 }

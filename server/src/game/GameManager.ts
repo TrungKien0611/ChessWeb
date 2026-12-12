@@ -1,39 +1,21 @@
 import { randomInt } from 'crypto';
 import { GameError } from './errors';
-import { GameSession } from './GameSession';
-import type { Color, Player, TimeControl } from './GameSession';
+import type { GameSession } from './GameSession';
 
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // bỏ I, O, 0, 1 cho dễ đọc
 const CODE_LENGTH = 6;
+const KEEP_FINISHED_MS = 5 * 60_000; // giữ ván đã xong trong bộ nhớ một lúc để trả lỗi rõ ràng cho nước đi muộn
 
+/** Kho các ván trong bộ nhớ. Id ván do bảng games cấp (xem GameService), không tự đếm ở đây. */
 class GameManager {
   private readonly games = new Map<number, GameSession>();
   private readonly codes = new Map<string, GameSession>();
-  private lastId = 0; // bước lưu CSDL: thay bằng id của bảng games
 
-  createRoom(creator: Player, opts: { timeControl: TimeControl; color: Color | 'random'; rated: boolean }): GameSession {
-    this.assertFree(creator.userId);
-    const creatorColor: Color = opts.color === 'random' ? (randomInt(2) === 0 ? 'white' : 'black') : opts.color;
-    const session = new GameSession({
-      gameId: ++this.lastId,
-      code: this.newCode(),
-      timeControl: opts.timeControl,
-      rated: opts.rated,
-      creator,
-      creatorColor,
-    });
+  /** Thêm phòng mới tạo. Kiểm tra lại "mỗi người một ván" vì việc ghi CSDL trước đó là bất đồng bộ. */
+  register(session: GameSession): void {
+    this.assertFree(session.creatorId);
     this.games.set(session.gameId, session);
     this.codes.set(session.code, session);
-    return session;
-  }
-
-  joinRoom(code: string, player: Player): GameSession {
-    const session = this.codes.get(code);
-    if (!session) throw new GameError('NOT_FOUND', 'Không tìm thấy phòng');
-    session.assertJoinable(player.userId);
-    this.assertFree(player.userId);
-    session.join(player);
-    return session;
   }
 
   getById(gameId: number): GameSession | undefined {
@@ -61,11 +43,19 @@ class GameManager {
     return s;
   }
 
-  private assertFree(userId: number): void {
+  /** Xóa ván đã kết thúc khỏi bộ nhớ sau một lúc. */
+  scheduleCleanup(session: GameSession): void {
+    setTimeout(() => {
+      this.games.delete(session.gameId);
+      if (this.codes.get(session.code) === session) this.codes.delete(session.code);
+    }, KEEP_FINISHED_MS).unref();
+  }
+
+  assertFree(userId: number): void {
     if (this.findActiveByUser(userId)) throw new GameError('ALREADY_IN_GAME', 'Bạn đang có một ván hoặc phòng khác');
   }
 
-  private newCode(): string {
+  newCode(): string {
     for (;;) {
       const code = Array.from({ length: CODE_LENGTH }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join('');
       if (!this.codes.has(code)) return code;

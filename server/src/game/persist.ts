@@ -1,0 +1,74 @@
+import { prisma } from '../utils/prisma';
+import type { Color, GameSession, MoveOutcome, ResultCode, TimeControl } from './GameSession';
+import { parseTimeControl } from './timeControls';
+
+// Ghi CSDL cho ván cờ (bảng games, moves). Tên cột và enum đúng database.sql.
+
+const RESULT = { '1-0': 'WHITE_WIN', '0-1': 'BLACK_WIN', '1/2-1/2': 'DRAW' } as const satisfies Record<ResultCode, string>;
+const at = (ms: number | null) => (ms === null ? null : new Date(ms));
+
+/** Cột games phải cập nhật khi đồng hồ/thế cờ thay đổi. */
+const liveFields = (s: GameSession) => {
+  const clocks = s.storedClocks;
+  return { fen: s.fen, white_time_ms: clocks.white, black_time_ms: clocks.black, turn_started_at: at(s.turnStartedAt) };
+};
+
+/** Thêm cột khi ván kết thúc: kết quả, lý do, PGN, giờ kết thúc. */
+const finishFields = (s: GameSession) => ({
+  status: 'FINISHED' as const,
+  result: RESULT[s.end!.result],
+  end_reason: s.end!.reason,
+  pgn: s.pgn(),
+  ended_at: at(s.endedAt),
+});
+
+/** Tạo bản ghi ván ở trạng thái WAITING khi tạo phòng; id của bảng chính là gameId. */
+export const insertWaitingGame = (d: { code: string; timeControl: TimeControl; rated: boolean; creatorId: number; creatorColor: Color }) => {
+  const { baseMs, incMs } = parseTimeControl(d.timeControl);
+  return prisma.games.create({
+    data: {
+      mode: 'PVP',
+      [d.creatorColor === 'white' ? 'white_id' : 'black_id']: d.creatorId,
+      base_time_ms: baseMs,
+      increment_ms: incMs,
+      is_rated: d.rated,
+      status: 'WAITING',
+      room_code: d.code,
+      white_time_ms: baseMs,
+      black_time_ms: baseMs,
+    },
+    select: { id: true },
+  });
+};
+
+/** Đối thủ vào phòng: ván chuyển sang ACTIVE. */
+export const markStarted = (s: GameSession) =>
+  prisma.games.update({
+    where: { id: s.gameId },
+    data: { white_id: s.players.white!.userId, black_id: s.players.black!.userId, status: 'ACTIVE', started_at: at(s.startedAt), ...liveFields(s) },
+  });
+
+/** Hủy phòng đang chờ. */
+export const abortWaitingGame = (gameId: number) =>
+  prisma.games.updateMany({ where: { id: gameId, status: 'WAITING' }, data: { status: 'ABORTED', ended_at: new Date() } });
+
+/** Một nước đi: ghi moves và cập nhật games trong cùng một transaction (kèm kết quả nếu nước này kết thúc ván). */
+export const saveMove = (s: GameSession, o: MoveOutcome) =>
+  prisma.$transaction([
+    prisma.moves.create({
+      data: { game_id: s.gameId, ply: o.move.ply, san: o.move.san, uci: o.move.uci, fen_after: o.move.fen, time_spent_ms: o.timeSpentMs, clock_after_ms: o.clockAfterMs },
+    }),
+    prisma.games.update({ where: { id: s.gameId }, data: { ...liveFields(s), ...(s.end && finishFields(s)) } }),
+  ]);
+
+/** Ván kết thúc không qua nước đi (hết giờ, đầu hàng, thỏa thuận hòa). */
+export const saveEnd = (s: GameSession) => prisma.games.update({ where: { id: s.gameId }, data: { ...liveFields(s), ...finishFields(s) } });
+
+/** Lúc server khởi động chưa khôi phục được ván dang dở, nên đóng các ván còn treo từ lần chạy trước. */
+export const abortOrphans = async (): Promise<number> => {
+  const r = await prisma.games.updateMany({
+    where: { status: { in: ['WAITING', 'ACTIVE'] } },
+    data: { status: 'ABORTED', ended_at: new Date(), turn_started_at: null },
+  });
+  return r.count;
+};
