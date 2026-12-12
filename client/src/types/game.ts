@@ -4,7 +4,20 @@ export type Color = 'white' | 'black';
 export type Turn = 'w' | 'b';
 export type TimeControl = '3+2' | '5+0' | '10+0';
 export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
-export type GameOverReason = 'checkmate' | 'stalemate' | 'insufficient_material' | 'threefold' | 'fifty_move';
+export type GameOverReason =
+  | 'checkmate'
+  | 'stalemate'
+  | 'insufficient_material'
+  | 'threefold'
+  | 'fifty_move'
+  | 'timeout'
+  | 'resign'
+  | 'agreement';
+export type GameResult = '1-0' | '0-1' | '1/2-1/2';
+export interface Clocks {
+  white: number; // mili giây còn lại
+  black: number;
+}
 
 export type Ack<T = unknown> = { ok: true; data?: T } | { ok: false; error: { code: string; message: string } };
 
@@ -20,6 +33,9 @@ export interface RoomCreateResult {
 }
 export interface RoomJoinPayload {
   code: string;
+}
+export interface GameIdPayload {
+  gameId: number; // dùng cho game:resign, game:offer_draw, game:accept_draw, game:decline_draw
 }
 export interface GameMovePayload {
   gameId: number;
@@ -48,7 +64,8 @@ export interface GameStart {
   fen: string;
   moves: MoveInfo[];
   turn: Turn;
-  clocks: { white: number; black: number } | null; // null khi chưa có đồng hồ
+  clocks: Clocks | null; // null khi chưa có đồng hồ
+  drawOfferBy?: Color | null;
   players: { white: PublicPlayer | null; black: PublicPlayer | null };
   timeControl: TimeControl;
   rated: boolean;
@@ -61,7 +78,7 @@ export interface GameMoveOk {
   uci: string;
   fen: string;
   turn: Turn; // lượt của bên kế tiếp
-  clocks: { white: number; black: number } | null;
+  clocks: Clocks | null;
   isCheck: boolean;
   isGameOver: boolean;
   gameOverReason?: GameOverReason;
@@ -72,4 +89,23 @@ export interface GameMoveRejected {
   fen: string; // thế cờ hiện tại của server
   code: string;
   reason: string;
+}
+export interface GameOverPayload {
+  gameId: number;
+  result: GameResult;
+  reason: GameOverReason;
+  winner: Color | null; // null = hòa
+  clocks: Clocks | null;
+  serverTime: number;
+}
+export interface DrawOffered {
+  gameId: number;
+  by: Color; // bên xin hòa
+}
+export interface DrawDeclined {
+  gameId: number;
+  by: Color; // bên từ chối
+}
+export interface DrawCancelled {
+  gameId: number;
 }

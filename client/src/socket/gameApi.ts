@@ -1,9 +1,14 @@
 import type { Socket } from 'socket.io-client';
 import type {
   Ack,
+  DrawCancelled,
+  DrawDeclined,
+  DrawOffered,
+  GameIdPayload,
   GameMoveOk,
   GameMovePayload,
   GameMoveRejected,
+  GameOverPayload,
   GameStart,
   RoomCreatePayload,
   RoomCreateResult,
@@ -38,6 +43,11 @@ export const joinRoom = (socket: Socket | null, payload: RoomJoinPayload) => req
 
 export const sendMove = (socket: Socket | null, payload: GameMovePayload) => request<{ ply: number }>(socket, 'game:move', payload);
 
+export const resignGame = (socket: Socket | null, gameId: number) => request<void>(socket, 'game:resign', { gameId } satisfies GameIdPayload);
+export const offerDraw = (socket: Socket | null, gameId: number) => request<void>(socket, 'game:offer_draw', { gameId } satisfies GameIdPayload);
+export const acceptDraw = (socket: Socket | null, gameId: number) => request<void>(socket, 'game:accept_draw', { gameId } satisfies GameIdPayload);
+export const declineDraw = (socket: Socket | null, gameId: number) => request<void>(socket, 'game:decline_draw', { gameId } satisfies GameIdPayload);
+
 /**
  * Hủy phòng đang chờ. Server chưa có sự kiện hủy phòng; nó chỉ tự hủy phòng chờ khi người tạo ngắt hết kết nối.
  * Nên ngắt socket, đợi server xử lý ngắt, rồi kết nối lại.
@@ -53,6 +63,10 @@ export const cancelWaitingRoom = async (socket: Socket | null): Promise<void> =>
 export const onGameStart = (socket: Socket, handler: (p: GameStart) => void) => listen(socket, 'game:start', handler);
 export const onMoveOk = (socket: Socket, handler: (p: GameMoveOk) => void) => listen(socket, 'game:move_ok', handler);
 export const onMoveRejected = (socket: Socket, handler: (p: GameMoveRejected) => void) => listen(socket, 'game:move_rejected', handler);
+export const onGameOver = (socket: Socket, handler: (p: GameOverPayload) => void) => listen(socket, 'game:over', handler);
+export const onDrawOffered = (socket: Socket, handler: (p: DrawOffered) => void) => listen(socket, 'game:draw_offered', handler);
+export const onDrawDeclined = (socket: Socket, handler: (p: DrawDeclined) => void) => listen(socket, 'game:draw_declined', handler);
+export const onDrawCancelled = (socket: Socket, handler: (p: DrawCancelled) => void) => listen(socket, 'game:draw_cancelled', handler);
 export const onSocketDisconnect = (socket: Socket, handler: () => void) => listen(socket, 'disconnect', handler);
 
 /** Đổi lỗi của ack thành câu tiếng Việt; mã không có trong bảng thì dùng thông báo server gửi (đã là tiếng Việt). */

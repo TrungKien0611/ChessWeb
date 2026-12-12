@@ -8,6 +8,10 @@ export function MoveList({ moves }: { moves: MoveInfo[] }) {
     box.current?.scrollTo({ top: box.current.scrollHeight });
   }, [moves.length]);
 
+  // Nước mới nhất được tô đậm
+  const latest = moves[moves.length - 1]?.ply;
+  const cell = (ply: number) => `rounded px-1 font-medium ${ply === latest ? 'bg-moss text-white' : 'text-stone-900'}`;
+
   // Ghép theo cặp: ply lẻ là Trắng, ply chẵn là Đen
   const rows: { n: number; white?: string; black?: string }[] = [];
   for (const m of moves) {
@@ -17,7 +21,7 @@ export function MoveList({ moves }: { moves: MoveInfo[] }) {
   }
 
   return (
-    <div ref={box} className="h-64 overflow-y-auto rounded-lg border border-stone-200 bg-white p-2 text-sm lg:h-80">
+    <div ref={box} className="h-48 overflow-y-auto rounded-lg border border-stone-200 bg-white p-2 text-sm lg:h-64">
       {moves.length === 0 ? (
         <p className="p-2 text-stone-500">{vi.game.noMoves}</p>
       ) : (
@@ -25,8 +29,8 @@ export function MoveList({ moves }: { moves: MoveInfo[] }) {
           {rows.filter(Boolean).map((r) => (
             <li key={r.n} className="grid grid-cols-[2rem_1fr_1fr] gap-2 rounded px-2 py-1 odd:bg-stone-50">
               <span className="text-stone-400">{r.n}.</span>
-              <span className="font-medium text-stone-900">{r.white}</span>
-              <span className="font-medium text-stone-900">{r.black ?? ''}</span>
+              <span className={cell(r.n * 2 - 1)}>{r.white}</span>
+              <span className={cell(r.n * 2)}>{r.black ?? ''}</span>
             </li>
           ))}
         </ol>

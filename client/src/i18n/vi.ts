@@ -167,6 +167,25 @@ export const vi = {
     youLose: 'Bạn thua',
     draw: 'Hòa',
     result: { title: 'Ván đấu kết thúc' },
+    resign: 'Đầu hàng',
+    offerDraw: 'Xin hòa',
+    resignConfirm: { title: 'Đầu hàng ván này?', desc: 'Bạn sẽ thua ván cờ ngay lập tức.', yes: 'Đầu hàng', no: 'Tiếp tục chơi' },
+    drawOffer: {
+      incoming: 'Đối thủ xin hòa',
+      accept: 'Chấp nhận',
+      decline: 'Từ chối',
+      sent: 'Đã gửi lời xin hòa...',
+      declined: 'Đối thủ đã từ chối lời xin hòa',
+    },
+    over: {
+      review: 'Xem lại ván',
+      reviewSoon: 'Sắp có',
+      close: 'Xem bàn cờ',
+      // Lý do hiển thị theo góc nhìn của mình; mã không có ở đây dùng common.endReasons
+      reasonWin: { timeout: 'Đối thủ hết giờ', resign: 'Đối thủ đầu hàng', checkmate: 'Chiếu hết' } as Record<string, string>,
+      reasonLose: { timeout: 'Bạn hết giờ', resign: 'Bạn đã đầu hàng', checkmate: 'Bạn bị chiếu hết' } as Record<string, string>,
+    },
+    clockLabel: 'Đồng hồ',
     backToMatchmaking: 'Về trang Tìm trận',
     notFound: { title: 'Không mở được ván này', desc: 'Ván không tồn tại hoặc dữ liệu ván đã mất sau khi tải lại trang. Hãy quay về trang Tìm trận.' },
     promotion: {
@@ -181,6 +200,9 @@ export const vi = {
       NOT_YOUR_TURN: 'Chưa đến lượt bạn',
       GAME_NOT_ACTIVE: 'Ván chưa bắt đầu hoặc đã kết thúc',
       ILLEGAL_MOVE: 'Nước đi không hợp lệ',
+      DRAW_PENDING: 'Đang có một lời xin hòa chưa được trả lời',
+      DRAW_OFFER_LIMIT: 'Mỗi nước đi chỉ được xin hòa một lần',
+      NO_DRAW_OFFER: 'Đối thủ chưa xin hòa hoặc lời xin hòa đã hết hiệu lực',
     } as Record<string, string>,
   },
   history: {
