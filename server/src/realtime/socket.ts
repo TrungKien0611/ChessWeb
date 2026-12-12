@@ -1,7 +1,6 @@
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { env } from '../config/env';
-import { gameManager } from '../game/GameManager';
 import { GameService } from '../game/GameService';
 import type { AuthUser } from '../types/express';
 import { AppError } from '../utils/AppError';
@@ -11,10 +10,10 @@ import type { ClientEventName } from './events';
 import { registerGameHandlers } from './handlers/game.handler';
 import { handle, reply } from './handlers/handle';
 import { registerRoomHandlers } from './handlers/room.handler';
-import { gameRoom, userRoom } from './rooms';
+import { userRoom } from './rooms';
 
 // Các sự kiện đã có handler thật; phần còn lại tạm trả NOT_IMPLEMENTED (sau khi kiểm tra payload)
-const IMPLEMENTED = new Set<ClientEventName>(['room:create', 'room:join', 'game:move', 'game:resign', 'game:offer_draw', 'game:accept_draw', 'game:decline_draw']);
+const IMPLEMENTED = new Set<ClientEventName>(['room:create', 'room:join', 'room:cancel', 'game:move', 'game:resign', 'game:offer_draw', 'game:accept_draw', 'game:decline_draw', 'game:rejoin']);
 
 export const initSocket = (httpServer: HttpServer) => {
   const io = new Server(httpServer, { cors: { origin: env.CLIENT_URL } });
@@ -35,20 +34,18 @@ export const initSocket = (httpServer: HttpServer) => {
   io.on('connection', (socket) => {
     const user = socket.data.user as AuthUser;
     socket.join(userRoom(user.id));
-    const current = gameManager.findActiveByUser(user.id);
-    if (current) socket.join(gameRoom(current.gameId)); // tab mới / kết nối lại nhận được sự kiện của ván đang chơi
+    // Đang có ván/phòng thì vào room của ván và nhận game:state (F5 ở trang nào cũng khôi phục được)
+    service.onConnect(socket, user.id).catch((err) => console.error('[game] lỗi khi gửi game:state lúc kết nối:', err));
     console.log(`[socket] ${user.username} kết nối (${socket.id})`);
 
     socket.on('disconnect', async (reason) => {
       console.log(`[socket] ${user.username} ngắt: ${reason}`);
-      // Hết tab nào còn mở thì hủy phòng đang chờ (chưa có sự kiện hủy phòng)
+      // Còn tab nào mở thì chưa tính là offline
       if ((await io.in(userRoom(user.id)).fetchSockets()).length > 0) return;
-      // Ván đang chơi thì giữ nguyên, đồng hồ vẫn chạy (chưa có vào lại ván)
       try {
-        const room = await service.cancelWaiting(user.id);
-        if (room) console.log(`[game] hủy phòng ${room.code} vì ${user.username} đã ngắt kết nối`);
+        await service.onOffline(user.id);
       } catch (err) {
-        console.error('[game] lỗi khi hủy phòng chờ:', err);
+        console.error('[game] lỗi khi xử lý người chơi offline:', err);
       }
     });
 
@@ -61,5 +58,5 @@ export const initSocket = (httpServer: HttpServer) => {
     }
   });
 
-  return io;
+  return { io, service };
 };

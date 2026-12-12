@@ -45,7 +45,8 @@ export function PrivateRoomPanel() {
 
   const cancel = async () => {
     setBusy('cancel');
-    await cancelWaitingRoom(socket);
+    const ack = await cancelWaitingRoom(socket);
+    if (ack.ok || ack.error.code === 'NOT_FOUND') gameStore.setWaiting(null);
     setBusy(null);
   };
 

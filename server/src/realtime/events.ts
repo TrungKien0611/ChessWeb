@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TIME_CONTROL_KEYS } from '../game/timeControls';
 
 export type Ack<T = unknown> = { ok: true; data?: T } | { ok: false; error: { code: string; message: string } };
 
@@ -11,7 +12,7 @@ const square = z.string({ error: 'Thiếu ô cờ' }).regex(/^[a-h][1-8]$/, 'Ô 
 // Payload client gửi lên. Tên sự kiện: nhóm:hành_động
 export const clientEvents = {
   'room:create': z.object({
-    timeControl: z.enum(['3+2', '5+0', '10+0'], { error: 'Bộ thời gian không hợp lệ' }),
+    timeControl: z.enum(TIME_CONTROL_KEYS, { error: 'Bộ thời gian không hợp lệ' }),
     color: z.enum(['white', 'black', 'random'], { error: 'Màu quân không hợp lệ' }).default('random'),
     rated: z.boolean().default(false),
   }),
@@ -22,6 +23,7 @@ export const clientEvents = {
       .toUpperCase()
       .regex(/^[A-Z0-9]{6}$/, 'Mã phòng gồm 6 ký tự chữ hoặc số'),
   }),
+  'room:cancel': z.object({}),
   'game:rejoin': z.object({ gameId: gameId.optional() }),
   'game:move': z.object({
     gameId,
@@ -30,8 +32,9 @@ export const clientEvents = {
     promotion: z.enum(['q', 'r', 'b', 'n'], { error: 'Quân phong cấp không hợp lệ' }).optional(),
   }),
   'game:resign': z.object({ gameId }),
-  'game:draw_offer': z.object({ gameId }),
-  'game:draw_respond': z.object({ gameId, accept: z.boolean({ error: 'Thiếu accept' }) }),
+  'game:offer_draw': z.object({ gameId }),
+  'game:accept_draw': z.object({ gameId }),
+  'game:decline_draw': z.object({ gameId }),
   'chat:send': z.object({
     gameId,
     text: z.string({ error: 'Thiếu nội dung' }).trim().min(1, 'Tin nhắn trống').max(500, 'Tin nhắn tối đa 500 ký tự'),

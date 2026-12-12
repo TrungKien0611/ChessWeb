@@ -1,6 +1,6 @@
 // Kiểm thử đồng hồ, kết thúc ván và lưu CSDL. Cần server đang chạy (NODE_ENV khác production) và đã chạy seed.sql.
 // Chạy: npm run test:clock   (mất khoảng 20 giây vì có hai ca chờ hết giờ 6 giây)
-import '../src/config/env'; // nạp .env để dùng DATABASE_URL
+import { env } from '../src/config/env'; // nạp .env để dùng DATABASE_URL
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 import { GameSession } from '../src/game/GameSession';
@@ -128,7 +128,7 @@ async function main() {
   await sleep(800);
   row = await dbGame(gid);
   check(row?.status === 'ACTIVE', 'trắng ngắt kết nối: ván vẫn ACTIVE, không bị hủy', row?.status);
-  check(await waitFor(() => B.ev['game:over'].length > 0, 8000) && last(B.ev['game:over']).reason === 'timeout' && last(B.ev['game:over']).winner === 'black', 'đồng hồ trắng vẫn chạy và hết giờ -> đen thắng');
+  check(await waitFor(() => B.ev['game:over'].length > 0, 8000) && ['timeout', 'abandoned'].includes(last(B.ev['game:over']).reason) && last(B.ev['game:over']).winner === 'black', 'trắng ngắt kết nối: ván không treo, kết thúc (hết giờ hoặc bỏ ván, tùy cái nào đến trước) và đen thắng');
   const A2 = await connect('player1', tokA); // kết nối lại bằng socket mới (chưa có vào lại ván)
 
   console.log('\n--- 5. Giây thưởng và lưu từng nước (bộ 3+2)');
@@ -209,9 +209,9 @@ async function main() {
   row = await dbGame(room.data.gameId);
   check(row?.status === 'WAITING' && row.room_code === room.data.code && (row.white_id !== null) !== (row.black_id !== null), 'tạo phòng: games WAITING có mã phòng, mới có một người chơi');
   C.socket.disconnect();
-  await sleep(700);
+  await sleep(env.WAITING_GRACE_MS + 700); // phòng chờ được giữ WAITING_GRACE_MS sau khi chủ phòng mất kết nối
   row = await dbGame(room.data.gameId);
-  check(row?.status === 'ABORTED' && row.ended_at !== null, 'người tạo ngắt kết nối: phòng chờ chuyển ABORTED', row?.status);
+  check(row?.status === 'ABORTED' && row.ended_at !== null, 'người tạo ngắt kết nối quá hạn giữ phòng: phòng chờ chuyển ABORTED', row?.status);
 
   for (const c of [A, A2, B, C]) c.socket.close();
   console.log(`\n${total - failed}/${total} đạt${failed ? `, ${failed} LỖI` : ''}`);

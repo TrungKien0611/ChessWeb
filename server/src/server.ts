@@ -6,12 +6,14 @@ import { initSocket } from './realtime/socket';
 import { prisma } from './utils/prisma';
 
 const server = http.createServer(app);
-initSocket(server);
+const { service } = initSocket(server);
 
 async function main() {
-  // Chưa khôi phục được ván dang dở sau khi khởi động lại, nên đóng các ván treo từ lần chạy trước
+  // Phòng chờ của lần chạy trước không còn ai giữ nên đóng; ván đang chơi được nạp lại từ CSDL
   const orphans = await abortOrphans();
-  if (orphans > 0) console.log(`Đã đóng ${orphans} ván treo từ lần chạy trước`);
+  if (orphans > 0) console.log(`Đã đóng ${orphans} phòng chờ từ lần chạy trước`);
+  const restored = await service.restoreActive();
+  if (restored > 0) console.log(`Đã khôi phục ${restored} ván đang chơi`);
   server.listen(env.PORT, () => {
     console.log(`Server chạy tại http://localhost:${env.PORT}`);
   });

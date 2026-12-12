@@ -1,13 +1,17 @@
 import { randomInt } from 'crypto';
-import type { Server } from 'socket.io';
+import type { Server, Socket } from 'socket.io';
+import { env } from '../config/env';
 import { gameRoom, userRoom } from '../realtime/rooms';
 import { GameError } from './errors';
 import { gameManager } from './GameManager';
 import { GameSession } from './GameSession';
 import type { Color, GameEnd, MoveOutcome, Player, Promotion, TimeControl } from './GameSession';
-import { abortWaitingGame, insertWaitingGame, markStarted, saveEnd, saveMove } from './persist';
+import { abortGame, abortWaitingGame, insertWaitingGame, loadActiveGames, markStarted, saveEnd, saveMove } from './persist';
+import { TIME_CONTROL_KEYS } from './timeControls';
 
 const TIMER_RETRY_MS = 1000;
+const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
+const offlineKey = (gameId: number, color: Color) => `${gameId}:${color}`;
 
 /**
  * Điều phối một ván: xử lý tuần tự theo gameId, hẹn giờ hết giờ, ghi CSDL và phát sự kiện.
@@ -17,6 +21,10 @@ const TIMER_RETRY_MS = 1000;
 export class GameService {
   private readonly queues = new Map<number, Promise<void>>();
   private readonly timers = new Map<number, NodeJS.Timeout>();
+  // Người chơi đang offline (mất hết socket) trong ván ACTIVE: thời điểm mất kết nối và hẹn giờ xử thua do bỏ ván
+  private readonly offline = new Map<string, { since: number; timer: NodeJS.Timeout }>();
+  // Chủ phòng WAITING mất kết nối: hẹn giờ hủy phòng
+  private readonly waitTimers = new Map<number, NodeJS.Timeout>();
 
   constructor(private readonly io: Server) {}
 
@@ -73,7 +81,7 @@ export class GameService {
       await this.io.in(userRoom(player.userId)).socketsJoin(gameRoom(found.gameId));
       for (const color of ['white', 'black'] as const) {
         const p = found.players[color];
-        if (p) this.io.to(userRoom(p.userId)).emit('game:start', found.toState(color));
+        if (p) this.io.to(userRoom(p.userId)).emit('game:start', this.stateFor(found, color));
       }
       this.arm(found);
       return found;
@@ -153,6 +161,158 @@ export class GameService {
     });
   }
 
+  // ---- Vào lại ván và hiện diện (online/offline) ----
+
+  /** GameState theo góc nhìn của `color`, thêm trạng thái online của đối thủ. Dùng cho game:start và game:state. */
+  stateFor(s: GameSession, color: Color) {
+    const now = Date.now();
+    const rec = this.offline.get(offlineKey(s.gameId, other(color)));
+    return {
+      ...s.toState(color, now),
+      opponentOnline: !rec,
+      abandonTimeoutMs: env.ABANDON_TIMEOUT_MS,
+      opponentGraceMsLeft: rec ? Math.max(0, env.ABANDON_TIMEOUT_MS - (now - rec.since)) : null,
+    };
+  }
+
+  /** Socket mới kết nối: nếu người này đang có ván/phòng thì cho vào room của ván và gửi game:state. */
+  onConnect(socket: Socket, userId: number): Promise<void> {
+    const s = gameManager.findActiveByUser(userId);
+    if (!s) return Promise.resolve();
+    return this.run(s.gameId, async () => {
+      this.enter(socket, s, userId);
+    });
+  }
+
+  /** Người này đã mất hết socket: giữ phòng chờ một lúc, hoặc đếm giờ bỏ ván nếu đang chơi. */
+  async onOffline(userId: number): Promise<void> {
+    const s = gameManager.findActiveByUser(userId);
+    if (!s) return;
+    const color = s.colorOf(userId)!;
+    if (s.status === 'WAITING') {
+      this.clearWaitTimer(userId);
+      const timer = setTimeout(() => {
+        this.waitTimers.delete(userId);
+        void this.cancelIfAbsent(userId);
+      }, env.WAITING_GRACE_MS);
+      this.waitTimers.set(userId, timer);
+      return;
+    }
+    await this.run(s.gameId, async () => {
+      if (s.status !== 'ACTIVE') return;
+      const key = offlineKey(s.gameId, color);
+      if (this.offline.has(key)) return;
+      const timer = setTimeout(() => this.onAbandon(s, color), env.ABANDON_TIMEOUT_MS);
+      this.offline.set(key, { since: Date.now(), timer });
+      this.emitPresence(s, color, false);
+    });
+  }
+
+  /** game:rejoin: người thuộc ván vào lại room và nhận game:state (ván đã xong thì nhận thêm game:over). Không có gameId thì dùng ván hiện tại của họ. */
+  rejoin(socket: Socket, userId: number, gameId?: number) {
+    const s = gameId === undefined ? gameManager.findActiveByUser(userId) : gameManager.getById(gameId);
+    if (!s) throw new GameError('NOT_FOUND', 'Không tìm thấy ván');
+    if (!s.colorOf(userId)) throw new GameError('NOT_YOUR_GAME', 'Bạn không thuộc ván này');
+    return this.run(s.gameId, async () => this.enter(socket, s, userId));
+  }
+
+  /** Khởi động lại server: nạp các ván ACTIVE từ CSDL. Chưa ai kết nối nên cả hai bên bắt đầu ở trạng thái offline. */
+  async restoreActive(): Promise<number> {
+    let count = 0;
+    for (const row of await loadActiveGames()) {
+      try {
+        const white = row.users_games_white_idTousers;
+        const black = row.users_games_black_idTousers;
+        const key = `${row.base_time_ms / 60_000}+${row.increment_ms / 1000}`;
+        const timeControl = TIME_CONTROL_KEYS.find((k) => k === key);
+        if (!white || !black || !timeControl) throw new Error('thiếu người chơi hoặc bộ thời gian không hợp lệ');
+        const s = GameSession.resume({
+          gameId: row.id,
+          code: row.room_code ?? '------',
+          timeControl,
+          rated: row.is_rated,
+          white: { userId: white.id, username: white.username, elo: white.elo },
+          black: { userId: black.id, username: black.username, elo: black.elo },
+          ucis: row.moves.map((m) => m.uci),
+          time: { white: row.white_time_ms, black: row.black_time_ms },
+          startedAt: row.started_at?.getTime() ?? null,
+        });
+        if (s.fen !== row.fen) throw new Error('thế cờ dựng lại không khớp CSDL');
+        gameManager.register(s);
+        for (const c of ['white', 'black'] as const) {
+          this.offline.set(offlineKey(s.gameId, c), { since: Date.now(), timer: setTimeout(() => this.onAbandon(s, c), env.ABANDON_TIMEOUT_MS) });
+        }
+        this.arm(s);
+        count++;
+      } catch (err) {
+        console.error(`[game ${row.id}] không khôi phục được, đóng ván:`, err);
+        await abortGame(row.id);
+      }
+    }
+    return count;
+  }
+
+  /** Cho socket vào room, ghi nhận người này online và gửi trạng thái hiện tại. Chạy trong hàng đợi của ván. */
+  private enter(socket: Socket, s: GameSession, userId: number) {
+    const color = s.colorOf(userId)!;
+    void socket.join(gameRoom(s.gameId));
+    this.clearWaitTimer(userId);
+    if (this.offline.has(offlineKey(s.gameId, color))) {
+      this.clearOffline(s.gameId, color);
+      this.emitPresence(s, color, true);
+    }
+    const state = this.stateFor(s, color);
+    socket.emit('game:state', state);
+    if (s.status === 'FINISHED') socket.emit('game:over', this.overPayload(s));
+    return state;
+  }
+
+  private emitPresence(s: GameSession, who: Color, online: boolean): void {
+    const opp = s.players[other(who)];
+    if (!opp) return;
+    this.io.to(userRoom(opp.userId)).emit('opponent:presence', {
+      gameId: s.gameId,
+      online,
+      ...(!online && { graceMs: env.ABANDON_TIMEOUT_MS }),
+      serverTime: Date.now(),
+    });
+  }
+
+  private clearOffline(gameId: number, color: Color): void {
+    const key = offlineKey(gameId, color);
+    const rec = this.offline.get(key);
+    if (rec) clearTimeout(rec.timer);
+    this.offline.delete(key);
+  }
+
+  private clearWaitTimer(userId: number): void {
+    const t = this.waitTimers.get(userId);
+    if (t) clearTimeout(t);
+    this.waitTimers.delete(userId);
+  }
+
+  private async cancelIfAbsent(userId: number): Promise<void> {
+    try {
+      if ((await this.io.in(userRoom(userId)).fetchSockets()).length > 0) return;
+      const room = await this.cancelWaiting(userId);
+      if (room) console.log(`[game] hủy phòng ${room.code} vì chủ phòng mất kết nối quá ${env.WAITING_GRACE_MS} ms`);
+    } catch (err) {
+      console.error('[game] lỗi khi hủy phòng chờ:', err);
+    }
+  }
+
+  /** Một bên offline liên tục quá hạn: xử thua do bỏ ván. */
+  private onAbandon(s: GameSession, color: Color): void {
+    this.run(s.gameId, async () => {
+      if (s.status !== 'ACTIVE' || !this.offline.has(offlineKey(s.gameId, color))) return; // đã quay lại hoặc ván đã xong
+      await this.finishWith(s, (now) => s.abandon(color, now));
+    }).catch((err) => {
+      console.error(`[game ${s.gameId}] lỗi khi xử thua do bỏ ván, thử lại sau`, err);
+      const rec = this.offline.get(offlineKey(s.gameId, color));
+      if (rec) rec.timer = setTimeout(() => this.onAbandon(s, color), TIMER_RETRY_MS);
+    });
+  }
+
   // ---- Nội bộ ----
 
   /** Kết thúc ván bằng một thao tác đổi trạng thái (hết giờ, đầu hàng, hòa): ghi CSDL rồi phát game:over. */
@@ -168,19 +328,16 @@ export class GameService {
     this.afterEnd(s);
   }
 
-  private afterEnd(s: GameSession): void {
-    this.clearTimer(s.gameId);
+  private overPayload(s: GameSession) {
     const now = Date.now();
     const end = s.end!;
-    this.io.to(gameRoom(s.gameId)).emit('game:over', {
-      gameId: s.gameId,
-      result: end.result,
-      reason: end.reason,
-      winner: end.winner,
-      clocks: s.clocks(now),
-      elo: null, // chưa tính Elo
-      serverTime: now,
-    });
+    return { gameId: s.gameId, result: end.result, reason: end.reason, winner: end.winner, clocks: s.clocks(now), elo: null, serverTime: now }; // chưa tính Elo
+  }
+
+  private afterEnd(s: GameSession): void {
+    this.clearTimer(s.gameId);
+    for (const c of ['white', 'black'] as const) this.clearOffline(s.gameId, c);
+    this.io.to(gameRoom(s.gameId)).emit('game:over', this.overPayload(s));
     gameManager.scheduleCleanup(s);
   }
 

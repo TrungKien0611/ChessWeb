@@ -37,7 +37,7 @@ const socket = io('http://localhost:4000', { auth: { token } });
 
 - Mọi payload được kiểm tra bằng Zod trước khi xử lý, handler nhận kết quả đã biến đổi (cắt khoảng trắng, đổi HOA, giá trị mặc định). Sai thì ack `VALIDATION_ERROR`, `message` là các lỗi nối bằng `; `.
 - Chỉ truyền `ack` mà không có payload: coi như payload `{}`.
-- Sự kiện chưa làm (`game:rejoin`, `chat:send`): payload hợp lệ nhận ack `NOT_IMPLEMENTED`.
+- Sự kiện chưa làm (`chat:send`): payload hợp lệ nhận ack `NOT_IMPLEMENTED`.
 - Mọi thao tác trong **một ván** (nước đi, hết giờ, đầu hàng, xin hòa...) được server xử lý **tuần tự** theo `gameId`.
 - Đồng hồ và mọi thời điểm do **server** quyết định (`Date.now()` của server). Client không gửi thời gian.
 
@@ -52,7 +52,8 @@ const socket = io('http://localhost:4000', { auth: { token } });
 | | `color` | string | không | `"white"`, `"black"`, `"random"`; mặc định `random` | Màu quân không hợp lệ |
 | | `rated` | boolean | không | mặc định `false` | (mặc định của Zod) |
 | `room:join` ✅ | `code` | string | có | cắt khoảng trắng, đổi HOA, đúng `^[A-Z0-9]{6}$` | Thiếu mã phòng / Mã phòng gồm 6 ký tự chữ hoặc số |
-| `game:rejoin` ⏳ | `gameId` | number | không | số nguyên dương; bỏ trống thì tìm ván đang chơi của người đó | gameId không hợp lệ / Thiếu gameId |
+| `room:cancel` ✅ | không có payload | | | | |
+| `game:rejoin` ✅ | `gameId` | number | không | số nguyên dương; bỏ trống thì tìm ván đang chơi của người đó | gameId không hợp lệ / Thiếu gameId |
 | `game:move` ✅ | `gameId` | number | có | số nguyên dương | Thiếu gameId / gameId không hợp lệ |
 | | `from` | string | có | `^[a-h][1-8]$` | Thiếu ô cờ / Ô cờ không hợp lệ |
 | | `to` | string | có | `^[a-h][1-8]$` | Thiếu ô cờ / Ô cờ không hợp lệ |
@@ -75,7 +76,8 @@ Mọi sự kiện đều có thể trả `VALIDATION_ERROR` và `INTERNAL_ERROR`
 | `debug:ping` ✅ | `data: { serverTime }` (ms) | không |
 | `room:create` ✅ | `data: { gameId, code }` | `ALREADY_IN_GAME` |
 | `room:join` ✅ | `data: { gameId }` | `NOT_FOUND`, `ROOM_FULL`, `CANNOT_JOIN_OWN_ROOM`, `ALREADY_IN_GAME` |
-| `game:rejoin` ⏳ | `data: GameState` | `NOT_FOUND` |
+| `room:cancel` ✅ | không có `data` | `NOT_FOUND` (không có phòng đang chờ) |
+| `game:rejoin` ✅ | `data: GameState` (đồng thời server gửi `game:state`) | `NOT_FOUND`, `NOT_YOUR_GAME` |
 | `game:move` ✅ | `data: { ply }` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE`, `NOT_YOUR_TURN`, `ILLEGAL_MOVE` |
 | `game:resign` ✅ | không có `data` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE` |
 | `game:offer_draw` ✅ | không có `data` | `NOT_FOUND`, `NOT_YOUR_GAME`, `GAME_NOT_ACTIVE`, `DRAW_PENDING`, `DRAW_OFFER_LIMIT` |
@@ -99,22 +101,22 @@ Sự kiện của ván gửi vào room `game:<id>` (cả hai người, mọi tab
 | `game:draw_offered` | Cả hai người | `{ gameId, by }` | ✅ |
 | `game:draw_declined` | Cả hai người | `{ gameId, by }` (`by` = bên từ chối) | ✅ |
 | `game:draw_cancelled` | Cả hai người | `{ gameId }` (lời xin hòa hết hiệu lực vì có nước đi) | ✅ |
-| `game:state` | Người vừa gửi `game:rejoin` | `GameState` | ⏳ |
-| `opponent:presence` | Người còn lại | `{ gameId, online }` | ⏳ |
+| `game:state` | Chính socket vừa kết nối (nếu người dùng đang có ván/phòng) hoặc vừa gửi `game:rejoin` | `GameState` (mục 5), `status` là `WAITING`, `ACTIVE` hoặc `FINISHED` | ✅ |
+| `opponent:presence` | Đối thủ của người đổi trạng thái (qua room `user:<id>`) | `{ gameId, online, graceMs?, serverTime }`. `graceMs` (chỉ khi `online: false`) = thời gian chờ trước khi xử thua do bỏ ván | ✅ |
 | `chat:message` | Cả hai người | `{ id, gameId, senderId, senderName, text, createdAt }` | ⏳ |
 
 Giá trị:
 - `turn`: `"w"` hoặc `"b"` (lượt của **bên kế tiếp**). `clocks`: `{ white, black }`, thời gian còn lại tại `serverTime`.
 - `gameOverReason` (trong `game:move_ok`, chỉ khi ván kết thúc ngay sau nước này): `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`.
 - `game:over.result`: `"1-0"` (trắng thắng), `"0-1"` (đen thắng) hoặc `"1/2-1/2"` (hòa).
-- `game:over.reason`: `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`, `timeout`, `resign`, `agreement`.
+- `game:over.reason`: `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`, `timeout`, `resign`, `agreement`, `abandoned`.
 - `game:over.winner`: `"white"`, `"black"` hoặc `null` (hòa).
 - `game:over.elo`: luôn `null` (chưa tính Elo). Sau này: `{ white: { before, after }, black: { before, after } }`.
 - `by`: `"white"` hoặc `"black"`.
 - Khi nước đi kết thúc ván, server phát `game:move_ok` trước rồi `game:over`. `game:over` được phát **đúng một lần** cho mỗi ván.
 - Không có sự kiện `game:clock` riêng: đồng hồ nằm trong `game:start`, `game:move_ok` và `game:over`. Client tự đếm ngược giữa các sự kiện (xem mục 7).
 
-## 5. `GameState` (payload của `game:start`)
+## 5. `GameState` (payload của `game:start`, `game:state`)
 
 ```json
 {
@@ -135,11 +137,15 @@ Giá trị:
   },
   "timeControl": "3+2",
   "rated": false,
+  "roomCode": null,
+  "opponentOnline": true,
+  "abandonTimeoutMs": 60000,
+  "opponentGraceMsLeft": null,
   "serverTime": 1764662400000
 }
 ```
 
-`color` là màu của người nhận. `drawOfferBy`: bên đang xin hòa (`"white"`/`"black"`) hoặc `null`. `result`, `reason`: có giá trị khi ván đã kết thúc. Đấu máy (⏳): bên của máy có `players.<màu>` là `null`.
+`color` là màu của người nhận. `drawOfferBy`: bên đang xin hòa (`"white"`/`"black"`) hoặc `null`. `result`, `reason`: có giá trị khi ván đã kết thúc. `roomCode`: mã phòng, chỉ có khi `status` là `WAITING` (để chủ phòng khôi phục khung "đang chờ đối thủ"), ngược lại `null`. `opponentOnline`: đối thủ còn socket nào đang mở không; `abandonTimeoutMs`: tổng thời gian chờ trước khi xử thua do bỏ ván. Khi `opponentOnline` là `false`, `opponentGraceMsLeft` là số mili-giây còn lại trước khi họ bị xử thua do bỏ ván. Đấu máy (⏳): bên của máy có `players.<màu>` là `null`.
 
 ## 6. Mã lỗi
 
@@ -171,7 +177,7 @@ Giá trị:
 - **Cách tính giờ đơn giản đã chọn:** đồng hồ của bên đi trước (thường là Trắng) chạy **ngay từ lúc `game:start`**, tức là nước đầu tiên cũng bị tính giờ. Không có giai đoạn "chưa tính giờ" cho nước đầu.
 - Khi nhận nước đi hợp lệ: `đã dùng = now − turn_started_at`; trừ vào đồng hồ người vừa đi, cộng giây thưởng, đặt `turn_started_at = now`, hủy hẹn giờ cũ và đặt hẹn giờ mới (`setTimeout`) cho bên kia.
 - **Hết giờ:** hẹn giờ nổ thì ván kết thúc với `reason: "timeout"`. Nếu đối thủ còn tốt, xe hoặc hậu, hoặc từ hai quân nhẹ (mã/tượng) trở lên thì đối thủ thắng; ngược lại hòa (`1/2-1/2`). Nước đi đến đúng lúc đã hết giờ (hẹn giờ chưa kịp chạy) cũng bị xử hết giờ và trả `GAME_NOT_ACTIVE`.
-- **Mất kết nối:** ván và đồng hồ vẫn chạy. Đối thủ hết giờ thì ván tự kết thúc. Chưa có vào lại ván (`game:rejoin` ⏳).
+- **Mất kết nối:** ván và đồng hồ vẫn chạy (xem mục 10).
 - Client gửi gì cũng không ảnh hưởng đồng hồ. Số hiển thị ở client chỉ là ước tính từ `clocks` và `serverTime` của sự kiện gần nhất.
 
 ## 8. Kết thúc ván
@@ -184,6 +190,7 @@ Mọi cách kết thúc đều phát `game:over` một lần, rồi từ chối 
 | Hết nước đi, thiếu quân, lặp 3 lần, 50 nước | `1/2-1/2` | `stalemate`, `insufficient_material`, `threefold`, `fifty_move` | `null` |
 | Hết giờ | thắng hoặc hòa (mục 7) | `timeout` | đối thủ hoặc `null` |
 | Đầu hàng (`game:resign`) | đối thủ thắng | `resign` | đối thủ |
+| Offline liên tục quá `ABANDON_TIMEOUT_MS` | đối thủ thắng | `abandoned` | đối thủ |
 | Thỏa thuận hòa | `1/2-1/2` | `agreement` | `null` |
 
 **Xin hòa:** `game:offer_draw` → cả hai nhận `game:draw_offered`. Bên kia gửi `game:accept_draw` (ván hòa) hoặc `game:decline_draw` (cả hai nhận `game:draw_declined`). Mỗi bên chỉ xin một lần ở mỗi số nước đã đi (`DRAW_OFFER_LIMIT`); đang có lời xin chưa trả lời thì không xin thêm (`DRAW_PENDING`); không tự chấp nhận lời của mình (`NO_DRAW_OFFER`). Bất kỳ nước đi nào cũng hủy lời xin hòa đang chờ và phát `game:draw_cancelled`.
@@ -197,8 +204,20 @@ Mọi cách kết thúc đều phát `game:over` một lần, rồi từ chối 
 | Mỗi nước đi | `moves` (ply, san, uci, `fen_after`, `time_spent_ms`, `clock_after_ms`) và `games` (fen, đồng hồ, `turn_started_at`) trong **một transaction** |
 | Ván kết thúc | `games`: `FINISHED`, `result` (`WHITE_WIN`/`BLACK_WIN`/`DRAW`), `end_reason`, `pgn` (có tiêu đề), `ended_at`, `turn_started_at = null`. Nếu kết thúc bằng nước đi thì nằm trong transaction của nước đó |
 | Người tạo ngắt kết nối khi phòng còn chờ | `games`: `ABORTED`, `ended_at` |
-| Server khởi động | Mọi ván `WAITING`/`ACTIVE` còn sót từ lần chạy trước chuyển `ABORTED` (chưa có khôi phục ván) |
+| Server khởi động | Phòng `WAITING` còn sót chuyển `ABORTED`. Ván `ACTIVE` được nạp lại vào bộ nhớ (mục 10) |
+| Bỏ ván | như mọi cách kết thúc: `end_reason = 'abandoned'`. CSDL cũ cần chạy `database/migrations/002_end_reason_abandoned.sql` để ràng buộc `games_end_reason_chk` chấp nhận giá trị này |
 
 Ghi CSDL thất bại thì trạng thái trong bộ nhớ được hoàn lại, ack `INTERNAL_ERROR`, không phát sự kiện. Chưa tính Elo.
 
 Ánh xạ kết quả: socket dùng `1-0`/`0-1`/`1/2-1/2`, CSDL dùng `WHITE_WIN`/`BLACK_WIN`/`DRAW`.
+
+## 10. Vào lại ván, hiện diện, khôi phục
+
+Cấu hình (`server/.env`): `ABANDON_TIMEOUT_MS` (mặc định 60000), `WAITING_GRACE_MS` (mặc định 30000).
+
+- **Khi socket kết nối:** nếu người dùng đang có ván `WAITING`/`ACTIVE`, server cho socket vào room `game:<id>` và gửi `game:state`. Nhiều tab cùng tài khoản: tab nào kết nối cũng vào room và nhận mọi sự kiện của ván.
+- **`game:rejoin { gameId? }`:** người thuộc ván được vào lại room và nhận `game:state` (đồng thời `data` của ack là chính `GameState`). Không gửi `gameId` thì dùng ván hiện tại của họ. Ván đã kết thúc (còn trong bộ nhớ khoảng 5 phút): `game:state` có `status: "FINISHED"`, `result`, `reason`, kèm một `game:over` gửi riêng socket đó. Lỗi: `NOT_FOUND` (không có ván, hoặc không có ván hiện tại), `NOT_YOUR_GAME`.
+- **Đồng hồ** trong `game:state` đã tính tại thời điểm gửi (`serverTime`), nên bên đang đi đã bị trừ thời gian offline.
+- **Presence:** khi người chơi mất **hết** socket, đối thủ nhận `opponent:presence { online: false, graceMs }`; kết nối lại (hoặc `game:rejoin`) thì đối thủ nhận `online: true`. Offline liên tục quá `ABANDON_TIMEOUT_MS` thì người đó thua, `game:over` với `reason: "abandoned"`. Kết nối lại trước hạn thì hủy hẹn giờ.
+- **Phòng chờ:** để hủy phòng chủ động, gửi `room:cancel`. Chủ phòng mất hết socket thì phòng được giữ `WAITING_GRACE_MS`; kết nối lại trong thời gian đó nhận `game:state` (`status: "WAITING"`, `roomCode`), quá hạn thì phòng bị hủy (`ABORTED`).
+- **Khởi động lại server:** các ván `ACTIVE` được nạp từ CSDL (thế cờ dựng lại từ các nước đi, đồng hồ lấy từ cột `white_time_ms`/`black_time_ms`; thời gian server tắt không bị trừ). Lúc này chưa ai kết nối nên cả hai bên bắt đầu ở trạng thái offline và có hẹn giờ bỏ ván như trên.

@@ -23,6 +23,10 @@ export function registerGameHandlers(socket: Socket, service: GameService) {
     }
   });
 
+  handle(socket, 'game:rejoin', async ({ gameId }) => {
+    const state = await service.rejoin(socket, user.id, gameId);
+    return ok(state); // đồng thời server gửi game:state qua sự kiện
+  });
   handle(socket, 'game:resign', async ({ gameId }) => {
     await service.resign(user.id, gameId);
     return ok();

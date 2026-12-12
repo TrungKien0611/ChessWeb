@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { GameStart } from '../../types/game';
 
 // Kho nhỏ trong bộ nhớ, giữ trạng thái giữa các trang: phòng đang chờ và ảnh chụp game:start.
-// Chưa có game:rejoin nên tải lại trang (F5) sẽ mất dữ liệu này.
+// Tải lại trang (F5) làm mất kho này; khi đó ván được lấy lại từ server bằng game:rejoin / game:state.
 
 export interface WaitingRoom {
   gameId: number;

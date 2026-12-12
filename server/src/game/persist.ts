@@ -64,11 +64,23 @@ export const saveMove = (s: GameSession, o: MoveOutcome) =>
 /** Ván kết thúc không qua nước đi (hết giờ, đầu hàng, thỏa thuận hòa). */
 export const saveEnd = (s: GameSession) => prisma.games.update({ where: { id: s.gameId }, data: { ...liveFields(s), ...finishFields(s) } });
 
-/** Lúc server khởi động chưa khôi phục được ván dang dở, nên đóng các ván còn treo từ lần chạy trước. */
+/** Lúc server khởi động: phòng chờ của lần chạy trước không còn ai giữ nên đóng lại (ván ACTIVE được khôi phục, xem loadActiveGames). */
 export const abortOrphans = async (): Promise<number> => {
-  const r = await prisma.games.updateMany({
-    where: { status: { in: ['WAITING', 'ACTIVE'] } },
-    data: { status: 'ABORTED', ended_at: new Date(), turn_started_at: null },
-  });
+  const r = await prisma.games.updateMany({ where: { status: 'WAITING' }, data: { status: 'ABORTED', ended_at: new Date() } });
   return r.count;
 };
+
+/** Đóng một ván không khôi phục được. */
+export const abortGame = (gameId: number) =>
+  prisma.games.updateMany({ where: { id: gameId, status: { in: ['WAITING', 'ACTIVE'] } }, data: { status: 'ABORTED', ended_at: new Date(), turn_started_at: null } });
+
+/** Các ván PvP đang ACTIVE trong CSDL, kèm nước đi và người chơi, để dựng lại trong bộ nhớ. */
+export const loadActiveGames = () =>
+  prisma.games.findMany({
+    where: { status: 'ACTIVE', mode: 'PVP' },
+    include: {
+      moves: { orderBy: { ply: 'asc' }, select: { uci: true } },
+      users_games_white_idTousers: { select: { id: true, username: true, elo: true } },
+      users_games_black_idTousers: { select: { id: true, username: true, elo: true } },
+    },
+  });

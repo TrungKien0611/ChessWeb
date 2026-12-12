@@ -11,12 +11,17 @@ import {
   onDrawDeclined,
   onDrawOffered,
   onGameOver,
+  onGameState,
   onMoveOk,
   onMoveRejected,
+  onOpponentPresence,
+  onSocketConnect,
+  onSocketDisconnect,
+  rejoinGame,
   resignGame,
   sendMove,
 } from '../../socket/gameApi';
-import type { Color, GameOverReason, GameStart, MoveInfo, PromotionPiece, Turn } from '../../types/game';
+import type { Color, GameOverReason, GameResult, GameStart, MoveInfo, PromotionPiece, Turn } from '../../types/game';
 import { gameStore } from './gameStore';
 import { makeClock } from './useClock';
 import type { ClockState } from './useClock';
@@ -28,6 +33,13 @@ export interface GameOver {
 
 const turnColor = (t: Turn): Color => (t === 'w' ? 'white' : 'black');
 
+/** Đối thủ online/offline. `deadline` là giờ máy khi họ bị xử thua nếu chưa quay lại. */
+export interface Presence {
+  online: boolean;
+  deadline: number | null;
+  totalSec: number;
+}
+
 interface View {
   start: GameStart; // thông tin cố định: người chơi, màu của mình, bộ thời gian
   fen: string; // thế cờ chuẩn của server
@@ -37,6 +49,7 @@ interface View {
   clock: ClockState | null;
   draw: Color | null; // bên đang xin hòa
   notice: string | null; // thông báo ngắn, ví dụ đối thủ từ chối hòa
+  presence: Presence;
 }
 
 interface Pending {
@@ -45,11 +58,31 @@ interface Pending {
   fen: string; // thế cờ lạc quan, chỉ để hiển thị cho tới khi server trả lời
 }
 
+const winnerOf = (r: GameResult | null | undefined): Color | null => (r === '1-0' ? 'white' : r === '0-1' ? 'black' : null);
+
+const offlinePresence = (leftMs: number, totalMs: number): Presence => ({ online: false, deadline: Date.now() + leftMs, totalSec: Math.round(totalMs / 1000) });
+const ONLINE: Presence = { online: true, deadline: null, totalSec: 0 };
+
+/** Dựng toàn bộ giao diện ván từ GameState của server (game:start, game:state, ack của game:rejoin). */
+const viewFrom = (s: GameStart): View => {
+  const over: GameOver | null = s.status === 'FINISHED' && s.reason ? { reason: s.reason, winner: winnerOf(s.result) } : null;
+  const left = s.opponentGraceMsLeft ?? 0;
+  return {
+    start: s,
+    fen: s.fen,
+    moves: s.moves,
+    turn: s.turn,
+    over,
+    clock: makeClock(s.clocks, s.serverTime, over || s.status !== 'ACTIVE' ? null : turnColor(s.turn)),
+    draw: over ? null : (s.drawOfferBy ?? null),
+    notice: null,
+    presence: s.opponentOnline === false && !over ? offlinePresence(left, s.abandonTimeoutMs ?? left) : ONLINE,
+  };
+};
+
 const initial = (gameId: number): View | null => {
   const s = gameStore.getStart(gameId);
-  return s
-    ? { start: s, fen: s.fen, moves: s.moves, turn: s.turn, over: null, clock: makeClock(s.clocks, s.serverTime, turnColor(s.turn)), draw: s.drawOfferBy ?? null, notice: null }
-    : null;
+  return s ? viewFrom(s) : null;
 };
 
 export function useGame(gameId: number) {
@@ -57,9 +90,31 @@ export function useGame(gameId: number) {
   const [view, setView] = useState<View | null>(() => initial(gameId));
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [missing, setMissing] = useState(false); // game:rejoin báo ván không tồn tại hoặc không thuộc mình
 
   useEffect(() => {
     if (!socket) return;
+    // Trạng thái đầy đủ từ server là nguồn sự thật: thay toàn bộ giao diện, bỏ nước đi lạc quan đang chờ
+    const apply = (s: GameStart) => {
+      if (s.gameId !== gameId || s.status === 'WAITING') return;
+      setPending(null);
+      setError(null);
+      setMissing(false);
+      setView(viewFrom(s));
+    };
+    const sync = async () => {
+      const ack = await rejoinGame(socket, gameId);
+      if (ack.ok && ack.data) apply(ack.data);
+      else if (!ack.ok && (ack.error.code === 'NOT_FOUND' || ack.error.code === 'NOT_YOUR_GAME')) setMissing(true);
+    };
+    if (socket.connected) void sync(); // F5 hoặc mở lại trang: lấy lại ván từ server
+    const offConnect = onSocketConnect(socket, () => void sync()); // kết nối lại: tự vào lại ván
+    const offDisconnect = onSocketDisconnect(socket, () => setPending(null)); // nước lạc quan chưa chắc đã tới server
+    const offState = onGameState(socket, apply);
+    const offPresence = onOpponentPresence(socket, (p) => {
+      if (p.gameId !== gameId) return;
+      setView((v) => (v ? { ...v, presence: p.online ? ONLINE : offlinePresence(p.graceMs ?? 0, p.graceMs ?? 0) } : v));
+    });
     const offOk = onMoveOk(socket, (p) => {
       if (p.gameId !== gameId) return;
       setPending(null);
@@ -78,6 +133,7 @@ export function useGame(gameId: number) {
           clock: makeClock(p.clocks, p.serverTime, over ? null : turnColor(p.turn)),
           draw: null, // có nước đi thì lời xin hòa tự hủy
           notice: null,
+          presence: v.presence,
         };
       });
     });
@@ -86,7 +142,7 @@ export function useGame(gameId: number) {
       setPending(null);
       setView((v) =>
         v
-          ? { ...v, over: { reason: p.reason, winner: p.winner }, clock: makeClock(p.clocks, p.serverTime, null) ?? (v.clock && { ...v.clock, running: null }), draw: null, notice: null }
+          ? { ...v, over: { reason: p.reason, winner: p.winner }, clock: makeClock(p.clocks, p.serverTime, null) ?? (v.clock && { ...v.clock, running: null }), draw: null, notice: null, presence: ONLINE }
           : v,
       );
     });
@@ -106,6 +162,10 @@ export function useGame(gameId: number) {
       setError(vi.game.errors[p.code] ?? p.reason ?? vi.errors.generic);
     });
     return () => {
+      offConnect();
+      offDisconnect();
+      offState();
+      offPresence();
       offOk();
       offRejected();
       offOver();
@@ -152,6 +212,7 @@ export function useGame(gameId: number) {
 
   return {
     view,
+    missing,
     pending,
     error,
     myTurn,

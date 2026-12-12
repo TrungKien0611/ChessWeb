@@ -1,5 +1,5 @@
-import { SearchX } from 'lucide-react';
-import { useState } from 'react';
+import { Loader2, SearchX } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -8,6 +8,7 @@ import { ConnectionStatus } from '../../components/ui/ConnectionStatus';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { useSocket } from '../../hooks/useSocket';
 import { vi } from '../../i18n/vi';
 import type { Color, PublicPlayer } from '../../types/game';
 import { GameBoard } from './GameBoard';
@@ -15,6 +16,7 @@ import { GameOverDialog, resultTexts } from './GameOverDialog';
 import { MoveList } from './MoveList';
 import { formatClock, LOW_TIME_MS, useClock } from './useClock';
 import { useGame } from './useGame';
+import type { Presence } from './useGame';
 
 const MATCHMAKING = '/app/matchmaking';
 
@@ -29,7 +31,40 @@ function GameNotFound() {
   );
 }
 
-function PlayerBar({ player, color, active, ms }: { player: PublicPlayer | null; color: Color; active: boolean; ms: number | null }) {
+/** Ván không tồn tại hoặc không thuộc mình: báo rồi tự về trang Tìm trận. */
+function GameMissing() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const id = setTimeout(() => navigate(MATCHMAKING, { replace: true }), 2500);
+    return () => clearTimeout(id);
+  }, [navigate]);
+  return (
+    <div className="flex flex-col items-center gap-5">
+      <EmptyState icon={SearchX} title={vi.game.notFound.title} description={vi.game.notFoundRedirect} />
+      <Link to={MATCHMAKING}>
+        <Button>{vi.game.backToMatchmaking}</Button>
+      </Link>
+    </div>
+  );
+}
+
+/** Dòng cảnh báo đối thủ offline, kèm đếm ngược tới lúc họ bị xử thua. */
+function OpponentOfflineNotice({ presence }: { presence: Presence }) {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setTick((n) => n + 1), 250);
+    return () => clearInterval(id);
+  }, []);
+  const left = presence.deadline === null ? 0 : Math.max(0, Math.ceil((presence.deadline - Date.now()) / 1000));
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-sm text-amber-800">
+      <span>{vi.game.opponentLeft(presence.totalSec)}</span>
+      <span className="shrink-0 font-mono font-semibold tabular-nums">{vi.game.secondsLeft(left)}</span>
+    </div>
+  );
+}
+
+function PlayerBar({ player, color, active, ms, online }: { player: PublicPlayer | null; color: Color; active: boolean; ms: number | null; online?: boolean }) {
   const low = ms !== null && ms < LOW_TIME_MS;
   const clockStyle = low ? 'bg-red-600 text-white' : active ? 'bg-moss text-white' : 'bg-stone-100 text-stone-700';
   return (
@@ -40,6 +75,12 @@ function PlayerBar({ player, color, active, ms }: { player: PublicPlayer | null;
         <span className="text-sm text-stone-500">
           {vi.layout.elo} {player?.elo ?? '—'}
         </span>
+        {online !== undefined && (
+          <span className="flex shrink-0 items-center gap-1 text-xs text-stone-500">
+            <span className={`h-2 w-2 rounded-full ${online ? 'bg-green-500' : 'bg-stone-400'}`} />
+            {online ? vi.game.opponentOnline : vi.game.opponentOffline}
+          </span>
+        )}
       </div>
       <span
         aria-label={vi.game.clockLabel}
@@ -54,7 +95,9 @@ function PlayerBar({ player, color, active, ms }: { player: PublicPlayer | null;
 function GameScreen({ gameId }: { gameId: number }) {
   const t = vi.game;
   const navigate = useNavigate();
-  const { view, pending, error, myTurn, submitMove, resign, offerDraw, acceptDraw, declineDraw } = useGame(gameId);
+  const { view, missing, pending, error, myTurn, submitMove, resign, offerDraw, acceptDraw, declineDraw } = useGame(gameId);
+  const { status: socketStatus } = useSocket();
+  const connected = socketStatus === 'connected';
   const clocks = useClock(view?.clock ?? null);
   const [confirmResign, setConfirmResign] = useState(false);
   const [dialogClosed, setDialogClosed] = useState(false);
@@ -62,7 +105,15 @@ function GameScreen({ gameId }: { gameId: number }) {
   const last = view?.moves[view.moves.length - 1];
   const lastMove = pending ?? (last ? { from: last.uci.slice(0, 2), to: last.uci.slice(2, 4) } : null);
 
-  if (!view) return <GameNotFound />;
+  if (!view) {
+    if (missing) return <GameMissing />;
+    return (
+      <div className="flex items-center justify-center gap-2 py-20 text-stone-600">
+        <Loader2 className="h-5 w-5 animate-spin" />
+        {t.loading}
+      </div>
+    );
+  }
 
   const me = view.start.color;
   const opp: Color = me === 'white' ? 'black' : 'white';
@@ -80,9 +131,15 @@ function GameScreen({ gameId }: { gameId: number }) {
       />
       <div className="flex flex-col gap-6 lg:flex-row">
         {/* Bàn cờ co theo chiều cao màn hình để thấy đủ hai thanh người chơi */}
-        <div className="flex w-full shrink-0 flex-col gap-2 lg:w-[min(640px,max(360px,calc(100dvh-21rem)))]">
-          <PlayerBar player={view.start.players[opp]} color={opp} active={playing && turnColor === opp} ms={clocks?.[opp] ?? null} />
-          <GameBoard fen={pending?.fen ?? view.fen} color={me} canMove={myTurn && playing} lastMove={lastMove} onMove={submitMove} />
+        <div className={`flex w-full shrink-0 flex-col gap-2 ${connected ? 'lg:w-[min(640px,max(360px,calc(100dvh-21rem)))]' : 'lg:w-[min(640px,max(360px,calc(100dvh-24.5rem)))]'}`}>
+          {!connected && (
+            <div className="flex items-center gap-2 rounded-lg bg-amber-100 px-3 py-1.5 text-sm font-medium text-amber-800" role="status">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              {t.reconnecting}
+            </div>
+          )}
+          <PlayerBar player={view.start.players[opp]} color={opp} active={playing && turnColor === opp} ms={clocks?.[opp] ?? null} online={view.presence.online} />
+          <GameBoard fen={pending?.fen ?? view.fen} color={me} canMove={myTurn && playing && connected} lastMove={lastMove} onMove={submitMove} />
           <PlayerBar player={view.start.players[me]} color={me} active={playing && turnColor === me} ms={clocks?.[me] ?? null} />
         </div>
 
@@ -91,6 +148,11 @@ function GameScreen({ gameId }: { gameId: number }) {
             <h2 className="font-serif text-xl font-medium text-stone-900">{t.moves}</h2>
             <Badge tone={view.over ? 'gray' : myTurn ? 'green' : 'amber'}>{view.over ? t.finished : myTurn ? t.yourTurn : t.opponentTurn}</Badge>
           </div>
+          {playing && !view.presence.online && (
+            <div className="mb-3">
+              <OpponentOfflineNotice presence={view.presence} />
+            </div>
+          )}
           <MoveList moves={view.moves} />
 
           {view.over ? (

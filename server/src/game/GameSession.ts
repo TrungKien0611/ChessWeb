@@ -11,7 +11,7 @@ export type Promotion = 'q' | 'r' | 'b' | 'n';
 /** Lý do kết thúc ngay sau một nước đi (do chess.js phát hiện). */
 export type GameOverReason = 'checkmate' | 'stalemate' | 'insufficient_material' | 'threefold' | 'fifty_move';
 /** Mọi lý do kết thúc ván; trùng với games.end_reason trong CSDL. */
-export type EndReason = GameOverReason | 'timeout' | 'resign' | 'agreement';
+export type EndReason = GameOverReason | 'timeout' | 'resign' | 'agreement' | 'abandoned';
 export type ResultCode = '1-0' | '0-1' | '1/2-1/2';
 
 export interface GameEnd {
@@ -238,10 +238,11 @@ export class GameSession {
     return color;
   }
 
-  /** Trạng thái đầy đủ của ván theo góc nhìn của người ở phía `color` (dùng cho game:start, sau này cho vào lại ván). */
+  /** Trạng thái đầy đủ của ván theo góc nhìn của người ở phía `color` (dùng cho game:start, game:state). */
   toState(color: Color, now = Date.now()) {
     return {
       gameId: this.gameId,
+      roomCode: this.status === 'WAITING' ? this.code : null, // chỉ để chủ phòng khôi phục khung "đang chờ"
       mode: 'PVP' as const,
       status: this.status,
       color,
@@ -332,6 +333,31 @@ export class GameSession {
     this.end = { result, reason, winner };
     this.endedAt = now;
     this.drawOfferBy = null;
+  }
+
+  /** Một bên offline quá hạn: bên đó thua do bỏ ván. */
+  abandon(loser: Color, now = Date.now()): GameEnd {
+    if (this.status !== 'ACTIVE') throw new GameError('GAME_NOT_ACTIVE', 'Ván chưa bắt đầu hoặc đã kết thúc');
+    this.finish(winResult(other(loser)), 'abandoned', other(loser), now);
+    return this.end!;
+  }
+
+  /**
+   * Dựng lại ván ACTIVE từ dữ liệu CSDL khi server khởi động lại. Đồng hồ giữ nguyên giá trị đã lưu và bên đang đi
+   * được tính lại từ `now` (thời gian server tắt không bị trừ vào ai).
+   */
+  static resume(d: { gameId: number; code: string; timeControl: TimeControl; rated: boolean; white: Player; black: Player; ucis: string[]; time: Clocks; startedAt: number | null }, now = Date.now()): GameSession {
+    const s = new GameSession({ gameId: d.gameId, code: d.code, timeControl: d.timeControl, rated: d.rated, creator: d.white, creatorColor: 'white' });
+    s.players.black = d.black;
+    for (const uci of d.ucis) {
+      const m = s.chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+      s.moves.push({ ply: s.moves.length + 1, san: m.san, uci, fen: s.chess.fen() });
+    }
+    s.time = { ...d.time };
+    s.status = 'ACTIVE';
+    s.startedAt = d.startedAt ?? now;
+    s.turnStartedAt = now;
+    return s;
   }
 
   /** Còn đủ quân để chiếu hết không (quy tắc đơn giản: có tốt/xe/hậu, hoặc từ hai quân nhẹ trở lên). */

@@ -32,6 +32,7 @@ export const vi = {
       threefold: 'Lặp lại 3 lần',
       insufficient_material: 'Thiếu quân để chiếu hết',
       fifty_move: 'Luật 50 nước',
+      abandoned: 'Bỏ ván',
     } as Record<string, string>,
     timeControls: [
       { value: '3+2', label: '3 + 2', description: 'Blitz · 3 phút, +2 giây mỗi nước' },
@@ -182,10 +183,17 @@ export const vi = {
       reviewSoon: 'Sắp có',
       close: 'Xem bàn cờ',
       // Lý do hiển thị theo góc nhìn của mình; mã không có ở đây dùng common.endReasons
-      reasonWin: { timeout: 'Đối thủ hết giờ', resign: 'Đối thủ đầu hàng', checkmate: 'Chiếu hết' } as Record<string, string>,
-      reasonLose: { timeout: 'Bạn hết giờ', resign: 'Bạn đã đầu hàng', checkmate: 'Bạn bị chiếu hết' } as Record<string, string>,
+      reasonWin: { timeout: 'Đối thủ hết giờ', resign: 'Đối thủ đầu hàng', checkmate: 'Chiếu hết', abandoned: 'Đối thủ bỏ ván' } as Record<string, string>,
+      reasonLose: { timeout: 'Bạn hết giờ', resign: 'Bạn đã đầu hàng', checkmate: 'Bạn bị chiếu hết', abandoned: 'Bạn đã bỏ ván' } as Record<string, string>,
     },
     clockLabel: 'Đồng hồ',
+    reconnecting: 'Đang kết nối lại...',
+    loading: 'Đang tải ván...',
+    opponentOnline: 'Online',
+    opponentOffline: 'Offline',
+    opponentLeft: (total: number) => `Đối thủ mất kết nối, ván tự kết thúc nếu họ không quay lại sau ${total} giây`,
+    secondsLeft: (n: number) => `Còn ${n} giây`,
+    notFoundRedirect: 'Ván không tồn tại hoặc không thuộc về bạn. Đang quay về trang Tìm trận...',
     backToMatchmaking: 'Về trang Tìm trận',
     notFound: { title: 'Không mở được ván này', desc: 'Ván không tồn tại hoặc dữ liệu ván đã mất sau khi tải lại trang. Hãy quay về trang Tìm trận.' },
     promotion: {

@@ -1,3 +1,4 @@
+import { env } from '../src/config/env'; // WAITING_GRACE_MS: phòng chờ được giữ thêm một lúc sau khi chủ phòng ngắt kết nối
 import { io } from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 import { GameSession } from '../src/game/GameSession';
@@ -73,12 +74,12 @@ async function main() {
   check(sa?.players.white.username === 'player1' && sa?.players.black.username === 'player2' && sb?.gameId === gameId, 'game:start: tên hai bên và gameId');
   check(code(await emit(C, 'room:join', { code: roomCode })) === 'ROOM_FULL', 'vào phòng đã đầy -> ROOM_FULL');
 
-  console.log('--- 2. Mỗi người tối đa 1 ván; phòng chờ bị hủy khi người tạo ngắt kết nối');
+  console.log('--- 2. Mỗi người tối đa 1 ván; phòng chờ bị hủy sau thời gian giữ phòng khi người tạo ngắt kết nối');
   const c1 = await emit(C, 'room:create', { timeControl: '3+2' });
   check(c1.ok, 'player3 tạo phòng không chọn màu (mặc định ngẫu nhiên)', JSON.stringify(c1.data));
   check(code(await emit(B, 'room:join', { code: c1.data.code })) === 'ALREADY_IN_GAME', 'vào phòng khi đang có ván khác -> ALREADY_IN_GAME');
   C.socket.close();
-  await sleep(300);
+  await sleep(env.WAITING_GRACE_MS + 400);
   C = await connect('player3', tokC);
   check(code(await emit(C, 'room:join', { code: c1.data.code })) === 'NOT_FOUND', 'phòng chờ đã bị hủy khi người tạo ngắt kết nối -> NOT_FOUND');
   const c2 = await emit(C, 'room:create', { timeControl: '10+0', color: 'black' });

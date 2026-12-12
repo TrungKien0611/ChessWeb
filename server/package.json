@@ -11,6 +11,7 @@
     "test:engine": "tsx scripts/test-stockfish.ts",
     "test:game": "tsx scripts/test-game.ts",
     "test:clock": "tsx scripts/test-clock.ts",
+    "test:rejoin": "tsx scripts/test-rejoin.ts",
     "db:sync": "prisma db pull && prisma generate"
   },
   "dependencies": {

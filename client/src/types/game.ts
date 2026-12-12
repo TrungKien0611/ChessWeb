@@ -12,7 +12,8 @@ export type GameOverReason =
   | 'fifty_move'
   | 'timeout'
   | 'resign'
-  | 'agreement';
+  | 'agreement'
+  | 'abandoned';
 export type GameResult = '1-0' | '0-1' | '1/2-1/2';
 export interface Clocks {
   white: number; // mili giây còn lại
@@ -33,6 +34,9 @@ export interface RoomCreateResult {
 }
 export interface RoomJoinPayload {
   code: string;
+}
+export interface GameRejoinPayload {
+  gameId?: number; // bỏ trống thì server dùng ván hiện tại của người chơi
 }
 export interface GameIdPayload {
   gameId: number; // dùng cho game:resign, game:offer_draw, game:accept_draw, game:decline_draw
@@ -55,11 +59,17 @@ export interface MoveInfo {
   san: string;
   uci: string;
 }
-/** Payload của game:start (cũng là dạng GameState trong docs/events.md mục 5). */
+/** Payload của game:start và game:state (GameState trong docs/events.md mục 5). */
 export interface GameStart {
   gameId: number;
+  roomCode?: string | null; // chỉ có khi status là WAITING
   mode: 'PVP';
   status: 'WAITING' | 'ACTIVE' | 'FINISHED';
+  result?: GameResult | null;
+  reason?: GameOverReason | null;
+  opponentOnline?: boolean;
+  abandonTimeoutMs?: number; // tổng thời gian chờ trước khi xử thua do bỏ ván
+  opponentGraceMsLeft?: number | null; // còn bao lâu trước khi đối thủ offline bị xử thua
   color: Color; // màu của người nhận
   fen: string;
   moves: MoveInfo[];
@@ -108,4 +118,11 @@ export interface DrawDeclined {
 }
 export interface DrawCancelled {
   gameId: number;
+}
+export type GameState = GameStart;
+export interface OpponentPresence {
+  gameId: number;
+  online: boolean;
+  graceMs?: number; // chỉ khi online = false
+  serverTime: number;
 }

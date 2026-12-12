@@ -1,4 +1,5 @@
 import type { Server, Socket } from 'socket.io';
+import { GameError } from '../../game/errors';
 import type { GameService } from '../../game/GameService';
 import type { Player } from '../../game/GameSession';
 import type { AuthUser } from '../../types/express';
@@ -14,6 +15,13 @@ export function registerRoomHandlers(io: Server, socket: Socket, service: GameSe
     const session = await service.createRoom(me(), { timeControl, color, rated });
     await io.in(userRoom(user.id)).socketsJoin(gameRoom(session.gameId));
     return ok({ gameId: session.gameId, code: session.code });
+  });
+
+  // Hủy phòng đang chờ do mình tạo (phòng chờ còn được giữ khi mất kết nối, nên không thể hủy bằng cách ngắt socket)
+  handle(socket, 'room:cancel', async () => {
+    const room = await service.cancelWaiting(user.id);
+    if (!room) throw new GameError('NOT_FOUND', 'Bạn không có phòng đang chờ');
+    return ok();
   });
 
   // game:start do GameService phát cho cả hai người

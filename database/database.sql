@@ -74,7 +74,7 @@ CREATE TABLE games (
     OR (status <> 'FINISHED' AND result IS NULL AND end_reason IS NULL)
   ),
   CONSTRAINT games_end_reason_chk   CHECK (end_reason IS NULL OR end_reason IN
-    ('checkmate', 'timeout', 'resign', 'stalemate', 'insufficient_material', 'threefold', 'fifty_move', 'agreement')),
+    ('checkmate', 'timeout', 'resign', 'stalemate', 'insufficient_material', 'threefold', 'fifty_move', 'agreement', 'abandoned')),
   CONSTRAINT games_room_code_format_chk CHECK (room_code IS NULL OR room_code ~ '^[A-Z0-9]{6}$')
 );
 CREATE INDEX games_white_id_idx    ON games (white_id);
