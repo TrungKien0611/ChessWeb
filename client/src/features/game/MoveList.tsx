@@ -21,7 +21,7 @@ export function MoveList({ moves }: { moves: MoveInfo[] }) {
   }
 
   return (
-    <div ref={box} className="h-48 overflow-y-auto rounded-lg border border-stone-200 bg-white p-2 text-sm lg:h-64">
+    <div ref={box} className="h-40 overflow-y-auto rounded-lg border border-stone-200 bg-white p-2 text-sm lg:h-40">
       {moves.length === 0 ? (
         <p className="p-2 text-stone-500">{vi.game.noMoves}</p>
       ) : (

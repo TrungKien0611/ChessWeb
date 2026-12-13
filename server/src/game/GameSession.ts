@@ -50,6 +50,14 @@ export interface MoveOutcome {
   clocks: Clocks;
 }
 
+export const CHAT_HISTORY = 50;
+export interface ChatMessage {
+  gameId: number;
+  from: { id: number; username: string };
+  text: string;
+  at: number; // giờ server (ms)
+}
+
 export interface GameInit {
   gameId: number;
   code: string;
@@ -83,6 +91,7 @@ export class GameSession {
   readonly createdAt = Date.now();
   readonly players: Record<Color, Player | null> = { white: null, black: null };
   readonly moves: MoveRecord[] = [];
+  readonly chat: ChatMessage[] = []; // CHAT_HISTORY tin gần nhất, chỉ giữ trong bộ nhớ
   status: GameStatus = 'WAITING';
   startedAt: number | null = null;
   endedAt: number | null = null;
@@ -256,6 +265,7 @@ export class GameSession {
       players: { white: publicPlayer(this.players.white), black: publicPlayer(this.players.black) },
       timeControl: this.timeControl,
       rated: this.rated,
+      chat: this.chat,
       serverTime: now,
     };
   }
@@ -333,6 +343,17 @@ export class GameSession {
     this.end = { result, reason, winner };
     this.endedAt = now;
     this.drawOfferBy = null;
+  }
+
+  /** Thêm tin chat của một người trong ván; chỉ giữ CHAT_HISTORY tin gần nhất. */
+  addChat(userId: number, text: string, at = Date.now()): ChatMessage {
+    const color = this.colorOf(userId);
+    const p = color && this.players[color];
+    if (!p) throw new GameError('NOT_YOUR_GAME', 'Bạn không thuộc ván này');
+    const msg: ChatMessage = { gameId: this.gameId, from: { id: p.userId, username: p.username }, text, at };
+    this.chat.push(msg);
+    if (this.chat.length > CHAT_HISTORY) this.chat.splice(0, this.chat.length - CHAT_HISTORY);
+    return msg;
   }
 
   /** Một bên offline quá hạn: bên đó thua do bỏ ván. */

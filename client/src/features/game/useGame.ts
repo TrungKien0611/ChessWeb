@@ -11,6 +11,7 @@ import {
   onDrawDeclined,
   onDrawOffered,
   onGameOver,
+  onChatMessage,
   onGameState,
   onMoveOk,
   onMoveRejected,
@@ -19,9 +20,10 @@ import {
   onSocketDisconnect,
   rejoinGame,
   resignGame,
+  sendChat,
   sendMove,
 } from '../../socket/gameApi';
-import type { Color, GameOverReason, GameResult, GameStart, MoveInfo, PromotionPiece, Turn } from '../../types/game';
+import type { ChatMessage, Color, GameOverReason, GameResult, GameStart, MoveInfo, PromotionPiece, Turn } from '../../types/game';
 import { gameStore } from './gameStore';
 import { makeClock } from './useClock';
 import type { ClockState } from './useClock';
@@ -50,6 +52,7 @@ interface View {
   draw: Color | null; // bên đang xin hòa
   notice: string | null; // thông báo ngắn, ví dụ đối thủ từ chối hòa
   presence: Presence;
+  chat: ChatMessage[];
 }
 
 interface Pending {
@@ -77,6 +80,7 @@ const viewFrom = (s: GameStart): View => {
     draw: over ? null : (s.drawOfferBy ?? null),
     notice: null,
     presence: s.opponentOnline === false && !over ? offlinePresence(left, s.abandonTimeoutMs ?? left) : ONLINE,
+    chat: s.chat ?? [],
   };
 };
 
@@ -114,6 +118,10 @@ export function useGame(gameId: number) {
     const offPresence = onOpponentPresence(socket, (p) => {
       if (p.gameId !== gameId) return;
       setView((v) => (v ? { ...v, presence: p.online ? ONLINE : offlinePresence(p.graceMs ?? 0, p.graceMs ?? 0) } : v));
+    });
+    const offChat = onChatMessage(socket, (m) => {
+      if (m.gameId !== gameId) return;
+      setView((v) => (v && !v.chat.some((x) => x.at === m.at && x.from.id === m.from.id && x.text === m.text) ? { ...v, chat: [...v.chat, m] } : v));
     });
     const offOk = onMoveOk(socket, (p) => {
       if (p.gameId !== gameId) return;
@@ -166,6 +174,7 @@ export function useGame(gameId: number) {
       offDisconnect();
       offState();
       offPresence();
+      offChat();
       offOk();
       offRejected();
       offOver();
@@ -207,12 +216,21 @@ export function useGame(gameId: number) {
     [socket, gameId],
   );
 
+  const say = useCallback(
+    async (text: string): Promise<string | null> => {
+      const ack = await sendChat(socket, gameId, text);
+      return ack.ok ? null : ackErrorMessage(ack.error, vi.game.errors, vi.errors.generic);
+    },
+    [socket, gameId],
+  );
+
   const myColor = view?.start.color ?? null;
   const myTurn = !!view && !view.over && !pending && view.turn === (myColor === 'white' ? 'w' : 'b');
 
   return {
     view,
     missing,
+    say,
     pending,
     error,
     myTurn,

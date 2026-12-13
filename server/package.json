@@ -12,6 +12,7 @@
     "test:game": "tsx scripts/test-game.ts",
     "test:clock": "tsx scripts/test-clock.ts",
     "test:rejoin": "tsx scripts/test-rejoin.ts",
+    "test:queue": "tsx scripts/test-queue.ts",
     "db:sync": "prisma db pull && prisma generate"
   },
   "dependencies": {

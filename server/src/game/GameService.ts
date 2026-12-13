@@ -5,11 +5,20 @@ import { gameRoom, userRoom } from '../realtime/rooms';
 import { GameError } from './errors';
 import { gameManager } from './GameManager';
 import { GameSession } from './GameSession';
-import type { Color, GameEnd, MoveOutcome, Player, Promotion, TimeControl } from './GameSession';
+import type { ChatMessage, Color, GameEnd, MoveOutcome, Player, Promotion, TimeControl } from './GameSession';
 import { abortGame, abortWaitingGame, insertWaitingGame, loadActiveGames, markStarted, saveEnd, saveMove } from './persist';
 import { TIME_CONTROL_KEYS } from './timeControls';
 
 const TIMER_RETRY_MS = 1000;
+const CHAT_RATE_MAX = 5; // tối đa 5 tin
+const CHAT_RATE_WINDOW_MS = 10_000; // trong 10 giây, mỗi người
+const CHAT_MAX_CHARS = 200;
+/** Xuống dòng/tab thành dấu cách, bỏ ký tự điều khiển và ký tự định hướng/vô hình, rồi cắt khoảng trắng đầu cuối. */
+const cleanChatText = (t: string): string =>
+  t
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
+    .trim();
 const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
 const offlineKey = (gameId: number, color: Color) => `${gameId}:${color}`;
 
@@ -86,6 +95,45 @@ export class GameService {
       this.arm(found);
       return found;
     });
+  }
+
+  /** Ghép nhanh: tạo ván (rated, màu ngẫu nhiên) bằng đúng đường đi của phòng riêng rồi cho người thứ hai vào. */
+  async createMatch(a: Player, b: Player, timeControl: TimeControl): Promise<GameSession> {
+    const room = await this.createRoom(a, { timeControl, color: 'random', rated: true });
+    await this.io.in(userRoom(a.userId)).socketsJoin(gameRoom(room.gameId));
+    try {
+      return await this.joinRoom(room.code, b); // phát game:start cho cả hai
+    } catch (err) {
+      await this.cancelWaiting(a.userId);
+      throw err;
+    }
+  }
+
+  // ---- Chat ----
+
+  private readonly chatTimes = new Map<number, number[]>(); // userId -> giờ các tin gần đây
+
+  /** Gửi tin chat: chỉ người thuộc ván, tối đa CHAT_RATE_MAX tin mỗi CHAT_RATE_WINDOW_MS, nội dung đã làm sạch. */
+  sendChat(userId: number, gameId: number, rawText: string): ChatMessage {
+    const s = this.session(gameId);
+    if (!s.colorOf(userId)) throw new GameError('NOT_YOUR_GAME', 'Bạn không thuộc ván này');
+    if (s.status === 'WAITING') throw new GameError('GAME_NOT_ACTIVE', 'Ván chưa bắt đầu');
+
+    const now = Date.now();
+    const recent = (this.chatTimes.get(userId) ?? []).filter((t) => now - t < CHAT_RATE_WINDOW_MS);
+    if (recent.length >= CHAT_RATE_MAX) {
+      this.chatTimes.set(userId, recent);
+      throw new GameError('RATE_LIMITED', 'Bạn gửi tin quá nhanh, hãy chờ một chút');
+    }
+    recent.push(now);
+    this.chatTimes.set(userId, recent);
+
+    const text = cleanChatText(rawText);
+    if (!text) throw new GameError('VALIDATION_ERROR', 'Tin nhắn trống');
+    if ([...text].length > CHAT_MAX_CHARS) throw new GameError('VALIDATION_ERROR', `Tin nhắn tối đa ${CHAT_MAX_CHARS} ký tự`);
+    const msg = s.addChat(userId, text, now);
+    this.io.to(gameRoom(gameId)).emit('chat:message', msg);
+    return msg;
   }
 
   /** Người tạo ngắt kết nối hẳn khi phòng còn đang chờ. */

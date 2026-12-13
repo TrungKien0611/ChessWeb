@@ -23,6 +23,12 @@ export function registerGameHandlers(socket: Socket, service: GameService) {
     }
   });
 
+  // chat:message do GameService phát cho cả hai người trong ván
+  handle(socket, 'chat:send', async ({ gameId, text }) => {
+    const msg = service.sendChat(user.id, gameId, text);
+    return ok({ at: msg.at });
+  });
+
   handle(socket, 'game:rejoin', async ({ gameId }) => {
     const state = await service.rejoin(socket, user.id, gameId);
     return ok(state); // đồng thời server gửi game:state qua sự kiện

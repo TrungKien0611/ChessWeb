@@ -11,6 +11,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { useSocket } from '../../hooks/useSocket';
 import { vi } from '../../i18n/vi';
 import type { Color, PublicPlayer } from '../../types/game';
+import { ChatBox } from './ChatBox';
 import { GameBoard } from './GameBoard';
 import { GameOverDialog, resultTexts } from './GameOverDialog';
 import { MoveList } from './MoveList';
@@ -95,7 +96,7 @@ function PlayerBar({ player, color, active, ms, online }: { player: PublicPlayer
 function GameScreen({ gameId }: { gameId: number }) {
   const t = vi.game;
   const navigate = useNavigate();
-  const { view, missing, pending, error, myTurn, submitMove, resign, offerDraw, acceptDraw, declineDraw } = useGame(gameId);
+  const { view, missing, say, pending, error, myTurn, submitMove, resign, offerDraw, acceptDraw, declineDraw } = useGame(gameId);
   const { status: socketStatus } = useSocket();
   const connected = socketStatus === 'connected';
   const clocks = useClock(view?.clock ?? null);
@@ -154,6 +155,7 @@ function GameScreen({ gameId }: { gameId: number }) {
             </div>
           )}
           <MoveList moves={view.moves} />
+          <ChatBox messages={view.chat} myId={view.start.players[me]?.id ?? 0} onSend={say} />
 
           {view.over ? (
             <div className="mt-3 rounded-lg bg-stone-100 px-4 py-3">

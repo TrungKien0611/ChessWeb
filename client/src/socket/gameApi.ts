@@ -1,6 +1,8 @@
 import type { Socket } from 'socket.io-client';
 import type {
   Ack,
+  ChatMessage,
+  ChatSendPayload,
   DrawCancelled,
   DrawDeclined,
   DrawOffered,
@@ -11,6 +13,11 @@ import type {
   GameRejoinPayload,
   GameState,
   OpponentPresence,
+  QueueJoinPayload,
+  QueueJoinResult,
+  QueueLeft,
+  QueueWaiting,
+  TimeControl,
   GameOverPayload,
   GameStart,
   RoomCreatePayload,
@@ -53,6 +60,15 @@ export const declineDraw = (socket: Socket | null, gameId: number) => request<vo
 /** Hủy phòng đang chờ của mình (server giữ phòng một lúc sau khi mất kết nối nên không thể hủy bằng cách ngắt socket). */
 export const cancelWaitingRoom = (socket: Socket | null) => request<void>(socket, 'room:cancel', {});
 
+/** Vào hàng chờ ghép nhanh. Ghép được thì server phát game:start cho cả hai; chưa thì phát queue:waiting. */
+export const joinQueue = (socket: Socket | null, timeControl: TimeControl) =>
+  request<QueueJoinResult>(socket, 'queue:join', { timeControl } satisfies QueueJoinPayload);
+export const leaveQueue = (socket: Socket | null) => request<{ left: boolean }>(socket, 'queue:leave', {});
+
+/** Gửi tin chat trong ván. Tin đã gửi quay lại qua chat:message (cả người gửi cũng nhận). */
+export const sendChat = (socket: Socket | null, gameId: number, text: string) =>
+  request<{ at: number }>(socket, 'chat:send', { gameId, text } satisfies ChatSendPayload);
+
 /** Vào lại ván: server trả GameState trong ack (và phát game:state). Không truyền gameId = ván hiện tại của mình. */
 export const rejoinGame = (socket: Socket | null, gameId?: number) =>
   request<GameState>(socket, 'game:rejoin', (gameId === undefined ? {} : { gameId }) satisfies GameRejoinPayload);
@@ -67,6 +83,9 @@ export const onDrawDeclined = (socket: Socket, handler: (p: DrawDeclined) => voi
 export const onDrawCancelled = (socket: Socket, handler: (p: DrawCancelled) => void) => listen(socket, 'game:draw_cancelled', handler);
 export const onGameState = (socket: Socket, handler: (p: GameState) => void) => listen(socket, 'game:state', handler);
 export const onOpponentPresence = (socket: Socket, handler: (p: OpponentPresence) => void) => listen(socket, 'opponent:presence', handler);
+export const onQueueWaiting = (socket: Socket, handler: (p: QueueWaiting) => void) => listen(socket, 'queue:waiting', handler);
+export const onQueueLeft = (socket: Socket, handler: (p: QueueLeft) => void) => listen(socket, 'queue:left', handler);
+export const onChatMessage = (socket: Socket, handler: (p: ChatMessage) => void) => listen(socket, 'chat:message', handler);
 export const onSocketConnect = (socket: Socket, handler: () => void) => listen(socket, 'connect', handler);
 export const onSocketDisconnect = (socket: Socket, handler: () => void) => listen(socket, 'disconnect', handler);
 

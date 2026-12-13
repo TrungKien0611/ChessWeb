@@ -24,6 +24,10 @@ export const clientEvents = {
       .regex(/^[A-Z0-9]{6}$/, 'Mã phòng gồm 6 ký tự chữ hoặc số'),
   }),
   'room:cancel': z.object({}),
+  'queue:join': z.object({
+    timeControl: z.enum(TIME_CONTROL_KEYS, { error: 'Bộ thời gian không hợp lệ' }),
+  }),
+  'queue:leave': z.object({}),
   'game:rejoin': z.object({ gameId: gameId.optional() }),
   'game:move': z.object({
     gameId,
@@ -37,7 +41,7 @@ export const clientEvents = {
   'game:decline_draw': z.object({ gameId }),
   'chat:send': z.object({
     gameId,
-    text: z.string({ error: 'Thiếu nội dung' }).trim().min(1, 'Tin nhắn trống').max(500, 'Tin nhắn tối đa 500 ký tự'),
+    text: z.string({ error: 'Thiếu nội dung' }).trim().min(1, 'Tin nhắn trống').max(200, 'Tin nhắn tối đa 200 ký tự'),
   }),
 } as const;
 

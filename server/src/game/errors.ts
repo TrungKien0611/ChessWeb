@@ -9,7 +9,10 @@ export type GameErrorCode =
   | 'ILLEGAL_MOVE'
   | 'DRAW_PENDING'
   | 'DRAW_OFFER_LIMIT'
-  | 'NO_DRAW_OFFER';
+  | 'NO_DRAW_OFFER'
+  | 'ALREADY_IN_QUEUE'
+  | 'RATE_LIMITED'
+  | 'VALIDATION_ERROR';
 
 export class GameError extends Error {
   constructor(

@@ -38,6 +38,32 @@ export interface RoomJoinPayload {
 export interface GameRejoinPayload {
   gameId?: number; // bỏ trống thì server dùng ván hiện tại của người chơi
 }
+export interface QueueJoinPayload {
+  timeControl: TimeControl;
+}
+export interface QueueJoinResult {
+  timeControl: TimeControl;
+  matched: boolean; // true nếu ghép được ngay (game:start sẽ tới)
+}
+export interface QueueWaiting {
+  timeControl: TimeControl;
+  serverTime: number;
+}
+export interface QueueLeft {
+  timeControl: TimeControl;
+  reason: 'left' | 'offline' | 'error';
+}
+export interface ChatSendPayload {
+  gameId: number;
+  text: string;
+}
+export interface ChatMessage {
+  gameId: number;
+  from: { id: number; username: string };
+  text: string;
+  at: number; // giờ server (ms)
+}
+
 export interface GameIdPayload {
   gameId: number; // dùng cho game:resign, game:offer_draw, game:accept_draw, game:decline_draw
 }
@@ -68,6 +94,7 @@ export interface GameStart {
   result?: GameResult | null;
   reason?: GameOverReason | null;
   opponentOnline?: boolean;
+  chat?: ChatMessage[]; // tối đa 50 tin gần nhất
   abandonTimeoutMs?: number; // tổng thời gian chờ trước khi xử thua do bỏ ván
   opponentGraceMsLeft?: number | null; // còn bao lâu trước khi đối thủ offline bị xử thua
   color: Color; // màu của người nhận
