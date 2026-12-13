@@ -12,6 +12,7 @@ export function AppLayout({ kind }: { kind: LayoutKind }) {
   const pathname = useLocation().pathname.replace(/\/$/, '');
   const items = NAV[kind];
   const onGame = kind === 'player' && pathname.startsWith('/app/game');
+  const onReplay = kind === 'player' && /^\/app\/games\/[^/]+\/replay$/.test(pathname);
   const current = items.find((i) => (i.end ? pathname === i.to : pathname.startsWith(i.to))) ?? items[0];
 
   return (
@@ -19,7 +20,7 @@ export function AppLayout({ kind }: { kind: LayoutKind }) {
       {kind === 'player' && <GameStartRedirect />}
       <Sidebar items={items} kind={kind} open={open} onClose={() => setOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar root={vi.layout.roleLabel[kind]} page={onGame ? vi.game.title : current.label} onMenu={() => setOpen(true)} />
+        <Topbar root={vi.layout.roleLabel[kind]} page={onReplay ? vi.replay.title : onGame ? vi.game.title : current.label} onMenu={() => setOpen(true)} />
         <main className="mx-auto w-full max-w-6xl flex-1 p-4 sm:p-6 lg:p-8">
           <Outlet />
         </main>

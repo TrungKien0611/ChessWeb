@@ -12,9 +12,10 @@ interface Props<T> {
   columns: Column<T>[];
   rows: T[];
   getKey: (row: T) => string | number;
+  onRowClick?: (row: T) => void;
 }
 
-export function DataTable<T>({ columns, rows, getKey }: Props<T>) {
+export function DataTable<T>({ columns, rows, getKey, onRowClick }: Props<T>) {
   return (
     <div className="overflow-x-auto rounded-2xl border border-stone-200 bg-paper shadow-sm">
       <table className="w-full min-w-max text-left text-sm">
@@ -29,7 +30,7 @@ export function DataTable<T>({ columns, rows, getKey }: Props<T>) {
         </thead>
         <tbody className="divide-y divide-stone-100">
           {rows.map((row) => (
-            <tr key={getKey(row)} className="hover:bg-stone-50/60">
+            <tr key={getKey(row)} className="hover:bg-stone-50/60" onClick={onRowClick && (() => onRowClick(row))}>
               {columns.map((c) => (
                 <td key={c.key} className={`px-4 py-3 text-stone-800 ${c.className ?? ''}`}>
                   {c.render(row)}

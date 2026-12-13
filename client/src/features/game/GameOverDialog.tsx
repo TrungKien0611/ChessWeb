@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { Modal } from '../../components/ui/Modal';
 import { vi } from '../../i18n/vi';
@@ -15,13 +16,14 @@ export function resultTexts(over: GameOver, me: Color) {
 }
 
 interface Props {
+  gameId: number;
   over: GameOver;
   me: Color;
   onBack: () => void;
   onClose: () => void; // đóng hộp thoại để xem lại bàn cờ
 }
 
-export function GameOverDialog({ over, me, onBack, onClose }: Props) {
+export function GameOverDialog({ gameId, over, me, onBack, onClose }: Props) {
   const { outcome, title, reason } = resultTexts(over, me);
   const tone = outcome === 'win' ? 'text-moss' : outcome === 'lose' ? 'text-red-700' : 'text-stone-700';
   return (
@@ -30,10 +32,11 @@ export function GameOverDialog({ over, me, onBack, onClose }: Props) {
       <p className="mt-1 text-stone-600">{reason}</p>
       <div className="mt-6 flex flex-col gap-2">
         <Button onClick={onBack}>{vi.game.backToMatchmaking}</Button>
-        {/* Chỉ hiển thị; chức năng xem lại ván làm sau */}
-        <Button variant="outline" disabled title={vi.game.over.reviewSoon}>
-          {vi.game.over.review}
-        </Button>
+        <Link to={`/app/games/${gameId}/replay`}>
+          <Button variant="outline" className="w-full">
+            {vi.game.over.review}
+          </Button>
+        </Link>
         <Button variant="ghost" onClick={onClose}>
           {vi.game.over.close}
         </Button>

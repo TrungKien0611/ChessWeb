@@ -1,6 +1,6 @@
 # Đặc tả REST API
 
-Nguồn: `server/src/app.ts`, `server/src/modules/auth`, `server/src/middlewares`. Cập nhật: 05/12/2026.
+Nguồn: `server/src/app.ts`, `server/src/modules/auth`, `server/src/modules/game`, `server/src/modules/user`, `server/src/middlewares`. Cập nhật: 13/12/2026.
 Ký hiệu: ✅ đã làm · ⏳ chưa làm.
 Base URL: `http://localhost:4000/api`.
 
@@ -136,6 +136,97 @@ Cần đăng nhập (`Authorization: Bearer <token>`). Phản hồi `200` (lưu 
 | 403 | `ACCOUNT_LOCKED` | Tài khoản đã bị khóa | Tài khoản bị khóa (kể cả khi token còn hạn) |
 | 404 | `NOT_FOUND` | Không tìm thấy người dùng | Gần như không xảy ra vì đã kiểm tra ở bước xác thực |
 
+### GET /api/games
+
+Cần đăng nhập. Lịch sử các ván **đã kết thúc** (`status = FINISHED`) của người đang đăng nhập, mới nhất trước (`ended_at`, rồi `id`). Chỉ trả ván của chính mình.
+
+Query (kiểm tra bằng Zod, sai thì `400 VALIDATION_ERROR`):
+
+| Tham số | Mặc định | Quy tắc |
+|---|---|---|
+| `page` | 1 | số nguyên ≥ 1 |
+| `limit` | 10 | số nguyên 1-50 |
+| `result` | `all` | `all`, `win`, `loss` hoặc `draw`, tính theo góc nhìn của người gọi |
+
+Phản hồi `200`:
+
+```json
+{
+  "data": {
+    "items": [
+      {
+        "id": 124,
+        "opponent": { "id": 4, "username": "player3", "elo": null },
+        "color": "black",
+        "outcome": "win",
+        "result": "0-1",
+        "reason": "checkmate",
+        "timeControl": "3+2",
+        "movesCount": 4,
+        "rated": false,
+        "endedAt": "2026-12-13T05:48:10.123Z"
+      }
+    ],
+    "page": 1, "limit": 10, "total": 65, "totalPages": 7
+  }
+}
+```
+
+- `opponent`: `null` nếu đấu máy (chưa có). `opponent.elo`: Elo của đối thủ **trước ván** lấy từ `rating_history`; hiện chưa tính Elo nên là `null`.
+- `outcome`: `win`, `loss` hoặc `draw` theo góc nhìn của người gọi. `result`: `1-0`, `0-1` hoặc `1/2-1/2`. `reason`: `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`, `timeout`, `resign`, `agreement`, `abandoned`.
+- `timeControl`: dạng `"<phút>+<giây thưởng>"`. `totalPages` tối thiểu 1; trang vượt quá thì `items` rỗng nhưng `total` vẫn đúng.
+- Một truy vấn lấy luôn người chơi, số nước và Elo (không N+1).
+
+### GET /api/games/:id
+
+Cần đăng nhập. Chi tiết một ván **đã kết thúc**. Chỉ hai người chơi của ván hoặc `ADMIN` được xem. `:id` là số nguyên dương.
+
+Phản hồi `200`:
+
+```json
+{
+  "data": {
+    "id": 121, "mode": "PVP",
+    "white": { "id": 2, "username": "player1", "elo": null },
+    "black": { "id": 3, "username": "player2", "elo": null },
+    "myColor": "white", "outcome": "win", "result": "1-0", "reason": "checkmate",
+    "timeControl": "3+2", "rated": false,
+    "startedAt": "2026-12-13T05:47:50.000Z", "endedAt": "2026-12-13T05:48:02.000Z",
+    "pgn": "[Event \"Chess Online\"] ... 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# 1-0",
+    "moves": [
+      { "ply": 1, "san": "e4", "uci": "e2e4", "fen": "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", "timeSpentMs": 1200, "clockAfterMs": 180800 }
+    ]
+  }
+}
+```
+
+- `moves` theo thứ tự `ply` tăng dần; `fen` là thế cờ **sau** nước đi; thế cờ ban đầu là thế chuẩn `rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1`.
+- `myColor` và `outcome` là `null` khi `ADMIN` xem ván của người khác.
+
+| HTTP | `code` | Khi nào |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | `id` không phải số nguyên dương |
+| 403 | `FORBIDDEN` | Không phải người chơi của ván và không phải `ADMIN` (kiểm tra trước trạng thái ván nên không lộ ván đang chơi của người khác) |
+| 404 | `NOT_FOUND` | Không có ván này |
+| 409 | `GAME_NOT_FINISHED` | Ván chưa kết thúc (đang chờ/đang chơi/đã hủy) |
+
+### GET /api/users/me/stats
+
+Cần đăng nhập. Thống kê tính trực tiếp từ các ván đã kết thúc (cột `wins/draws/losses` của `users` hiện chưa được cập nhật nên không dùng). Phản hồi `200`:
+
+```json
+{
+  "data": {
+    "games": 65, "wins": 13, "draws": 7, "losses": 45,
+    "winRate": 20,
+    "elo": 1200,
+    "recent": [ { "id": 124, "opponent": { "id": 4, "username": "player3", "elo": null }, "color": "black", "outcome": "win", "result": "0-1", "reason": "checkmate", "timeControl": "3+2", "movesCount": 4, "rated": false, "endedAt": "..." } ]
+  }
+}
+```
+
+`winRate`: phần trăm thắng (0 nếu chưa có ván), làm tròn 1 chữ số thập phân. `recent`: tối đa 5 ván gần nhất, cùng dạng với `items` của `GET /api/games`. `elo`: Elo hiện tại của người dùng.
+
 Middleware `requireRole('ADMIN')` trả `403 FORBIDDEN` (`Bạn không có quyền`) khi sai vai trò; đã có sẵn nhưng chưa gắn vào đường dẫn nào.
 
 ## 3. Chưa làm ⏳
@@ -148,8 +239,6 @@ Quyền: "Đăng nhập" = mọi người dùng đã đăng nhập; "Chủ ván/
 |---|---|---|---|
 | GET | `/api/users/:id` | Đăng nhập | Hồ sơ người chơi: Elo, thắng/hòa/thua |
 | GET | `/api/leaderboard` | Đăng nhập | Bảng xếp hạng Elo, có phân trang |
-| GET | `/api/games` | Đăng nhập | Lịch sử ván của tôi, có phân trang |
-| GET | `/api/games/:id` | Chủ ván/ADMIN | Chi tiết ván: danh sách nước đi, PGN, kết quả |
 | GET | `/api/games/:id/analysis` | Chủ ván/ADMIN | Kết quả phân tích sau ván (`PENDING`, `DONE`, `FAILED`) |
 | POST | `/api/games/:id/analysis` | Chủ ván/ADMIN | Yêu cầu phân tích lại ván |
 

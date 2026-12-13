@@ -164,9 +164,11 @@ function GameScreen({ gameId }: { gameId: number }) {
               <Button className="mt-3 w-full" onClick={() => navigate(MATCHMAKING)}>
                 {t.backToMatchmaking}
               </Button>
-              <Button variant="outline" className="mt-2 w-full" disabled title={t.over.reviewSoon}>
-                {t.over.review}
-              </Button>
+              <Link to={`/app/games/${gameId}/replay`}>
+                <Button variant="outline" className="mt-2 w-full">
+                  {t.over.review}
+                </Button>
+              </Link>
             </div>
           ) : (
             <div className="mt-3 space-y-2">
@@ -219,7 +221,7 @@ function GameScreen({ gameId }: { gameId: number }) {
         </Modal>
       )}
 
-      {view.over && !dialogClosed && <GameOverDialog over={view.over} me={me} onBack={() => navigate(MATCHMAKING)} onClose={() => setDialogClosed(true)} />}
+      {view.over && !dialogClosed && <GameOverDialog gameId={gameId} over={view.over} me={me} onBack={() => navigate(MATCHMAKING)} onClose={() => setDialogClosed(true)} />}
     </>
   );
 }

@@ -1,7 +1,7 @@
 import { Badge } from '../../components/ui/Badge';
 import type { Tone } from '../../components/ui/Badge';
 import { vi } from '../../i18n/vi';
-import type { Result } from '../../mocks/data';
+import type { Outcome as Result } from '../../api/games';
 
 const tone: Record<Result, Tone> = { win: 'green', draw: 'gray', loss: 'red' };
 

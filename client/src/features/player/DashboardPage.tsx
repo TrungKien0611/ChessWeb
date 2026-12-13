@@ -6,15 +6,18 @@ import { Card } from '../../components/ui/Card';
 import { StatCard } from '../../components/ui/StatCard';
 import { useAuth } from '../../hooks/useAuth';
 import { vi } from '../../i18n/vi';
-import { gameHistory, playerStats as s } from '../../mocks/data';
-import { EloChart } from './EloChart';
-import { EloChange, ResultBadge } from './resultBadge';
+import { fetchStats } from '../../api/games';
+import { getErrorMessage } from '../../api/client';
+import { useApi } from '../../hooks/useApi';
+import { formatDate } from './HistoryPage';
+import { ResultBadge } from './resultBadge';
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const t = vi.dashboard;
-  const elo = user?.elo ?? 1200;
+  const { data: s, error, reload } = useApi(fetchStats, 'stats');
+  const elo = s?.elo ?? user?.elo ?? 1200;
 
   return (
     <div className="space-y-6">
@@ -29,18 +32,27 @@ export default function DashboardPage() {
         </Button>
       </div>
 
+      {!!error && (
+        <div className="flex items-center justify-between gap-3 rounded-lg bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">
+          {getErrorMessage(error)}
+          <Button size="sm" variant="outline" onClick={reload}>
+            {vi.history.retry}
+          </Button>
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label={t.stats.elo} value={elo} hint={t.eloWeek(s.eloWeek)} hintTone="up" icon={TrendingUp} />
-        <StatCard label={t.stats.games} value={s.games} hint={t.gamesMonth(s.gamesMonth)} icon={Gamepad2} />
-        <StatCard label={t.stats.winRate} value={`${Math.round((s.wins / s.games) * 100)}%`} hint={t.record(s.wins, s.draws, s.losses)} icon={Percent} />
-        <StatCard label={t.stats.rank} value={`#${s.rank}`} hint={t.topPercent(Math.ceil((s.rank / s.totalPlayers) * 100))} icon={Award} />
+        <StatCard label={t.stats.elo} value={elo} icon={TrendingUp} />
+        <StatCard label={t.stats.games} value={s?.games ?? '—'} hint={s ? t.record(s.wins, s.draws, s.losses) : undefined} icon={Gamepad2} />
+        <StatCard label={t.stats.winRate} value={s ? `${s.winRate}%` : '—'} icon={Percent} />
+        <StatCard label={t.stats.rank} value="—" hint={t.rankSoon} icon={Award} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <h2 className="font-serif text-xl font-medium text-stone-900">{t.eloChart.title}</h2>
-          <p className="mb-4 text-sm text-stone-500">{t.eloChart.subtitle(14)}</p>
-          <EloChart current={elo} />
+          <p className="mb-4 text-sm text-stone-500">{t.eloNote}</p>
+          <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-stone-300 text-sm text-stone-500">{vi.replay.analysisSoon}</div>
         </Card>
 
         <Card>
@@ -50,21 +62,21 @@ export default function DashboardPage() {
               {t.recent.viewAll}
             </button>
           </div>
+          {s && s.recent.length === 0 && <p className="py-6 text-center text-sm text-stone-500">{t.recent.empty}</p>}
           <ul className="divide-y divide-stone-100">
-            {gameHistory.slice(0, 5).map((g) => (
-              <li key={g.id} className="flex items-center gap-3 py-3">
-                <Avatar name={g.opponent} />
+            {(s?.recent ?? []).map((g) => (
+              <li key={g.id} onClick={() => navigate(`/app/games/${g.id}/replay`)} className="flex cursor-pointer items-center gap-3 py-3 hover:bg-stone-50/60">
+                <Avatar name={g.opponent?.username ?? '?'} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-stone-900">
-                    {t.recent.vs} {g.opponent}
+                    {t.recent.vs} {g.opponent?.username ?? '—'}
                   </p>
                   <p className="text-xs text-stone-500">
-                    {g.timeControl} · {g.date}
+                    {g.timeControl} · {formatDate(g.endedAt)}
                   </p>
                 </div>
                 <div className="flex flex-col items-end gap-1">
-                  <ResultBadge result={g.result} />
-                  <EloChange value={g.eloChange} />
+                  {g.outcome && <ResultBadge result={g.outcome} />}
                 </div>
               </li>
             ))}

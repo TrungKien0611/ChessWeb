@@ -2,15 +2,32 @@ import { useEffect, useRef } from 'react';
 import { vi } from '../../i18n/vi';
 import type { MoveInfo } from '../../types/game';
 
-export function MoveList({ moves }: { moves: MoveInfo[] }) {
+interface Props {
+  moves: MoveInfo[];
+  activePly?: number; // có thì tô nước này thay vì nước mới nhất (trang xem lại)
+  onSelect?: (ply: number) => void; // có thì bấm vào nước để nhảy tới
+  className?: string;
+}
+
+export function MoveList({ moves, activePly, onSelect, className = 'h-40' }: Props) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    box.current?.scrollTo({ top: box.current.scrollHeight });
-  }, [moves.length]);
+    const active = box.current?.querySelector('[data-ply][data-active]');
+    if (activePly !== undefined && active) active.scrollIntoView({ block: 'nearest' });
+    else if (activePly === undefined) box.current?.scrollTo({ top: box.current.scrollHeight });
+  }, [moves.length, activePly]);
 
   // Nước mới nhất được tô đậm
-  const latest = moves[moves.length - 1]?.ply;
-  const cell = (ply: number) => `rounded px-1 font-medium ${ply === latest ? 'bg-moss text-white' : 'text-stone-900'}`;
+  const latest = activePly ?? moves[moves.length - 1]?.ply;
+  const cell = (ply: number, san?: string) => {
+    const cls = `rounded px-1 text-left font-medium ${ply === latest ? 'bg-moss text-white' : 'text-stone-900'}`;
+    if (!onSelect || !san) return <span className={cls}>{san}</span>;
+    return (
+      <button type="button" data-ply={ply} data-active={ply === latest ? '' : undefined} onClick={() => onSelect(ply)} className={`${cls} ${ply === latest ? '' : 'hover:bg-stone-200'}`}>
+        {san}
+      </button>
+    );
+  };
 
   // Ghép theo cặp: ply lẻ là Trắng, ply chẵn là Đen
   const rows: { n: number; white?: string; black?: string }[] = [];
@@ -21,7 +38,7 @@ export function MoveList({ moves }: { moves: MoveInfo[] }) {
   }
 
   return (
-    <div ref={box} className="h-40 overflow-y-auto rounded-lg border border-stone-200 bg-white p-2 text-sm lg:h-40">
+    <div ref={box} className={`${className} overflow-y-auto rounded-lg border border-stone-200 bg-white p-2 text-sm`}>
       {moves.length === 0 ? (
         <p className="p-2 text-stone-500">{vi.game.noMoves}</p>
       ) : (
@@ -29,8 +46,8 @@ export function MoveList({ moves }: { moves: MoveInfo[] }) {
           {rows.filter(Boolean).map((r) => (
             <li key={r.n} className="grid grid-cols-[2rem_1fr_1fr] gap-2 rounded px-2 py-1 odd:bg-stone-50">
               <span className="text-stone-400">{r.n}.</span>
-              <span className={cell(r.n * 2 - 1)}>{r.white}</span>
-              <span className={cell(r.n * 2)}>{r.black ?? ''}</span>
+              {cell(r.n * 2 - 1, r.white)}
+              {cell(r.n * 2, r.black)}
             </li>
           ))}
         </ol>
