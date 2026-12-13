@@ -1,4 +1,7 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../utils/prisma';
+import { computeElo } from './elo';
+import type { EloSide } from './elo';
 import type { Color, GameSession, MoveOutcome, ResultCode, TimeControl } from './GameSession';
 import { parseTimeControl } from './timeControls';
 
@@ -52,17 +55,58 @@ export const markStarted = (s: GameSession) =>
 export const abortWaitingGame = (gameId: number) =>
   prisma.games.updateMany({ where: { id: gameId, status: 'WAITING' }, data: { status: 'ABORTED', ended_at: new Date() } });
 
-/** Một nước đi: ghi moves và cập nhật games trong cùng một transaction (kèm kết quả nếu nước này kết thúc ván). */
-export const saveMove = (s: GameSession, o: MoveOutcome) =>
-  prisma.$transaction([
-    prisma.moves.create({
-      data: { game_id: s.gameId, ply: o.move.ply, san: o.move.san, uci: o.move.uci, fen_after: o.move.fen, time_spent_ms: o.timeSpentMs, clock_after_ms: o.clockAfterMs },
-    }),
-    prisma.games.update({ where: { id: s.gameId }, data: { ...liveFields(s), ...(s.end && finishFields(s)) } }),
-  ]);
+export interface EloChange {
+  white: EloSide;
+  black: EloSide;
+}
 
-/** Ván kết thúc không qua nước đi (hết giờ, đầu hàng, thỏa thuận hòa). */
-export const saveEnd = (s: GameSession) => prisma.games.update({ where: { id: s.gameId }, data: { ...liveFields(s), ...finishFields(s) } });
+type Tx = Prisma.TransactionClient;
+
+/**
+ * Ghi kết quả ván và (nếu ván xếp hạng) cập nhật Elo, thắng/hòa/thua, rating_history, tất cả trong transaction `tx`.
+ * Chỉ ván đang ACTIVE mới được chốt: nếu đã FINISHED rồi thì không tính Elo lần nữa (trả null).
+ */
+const finishInTx = async (tx: Tx, s: GameSession, live: object): Promise<{ elo: EloChange | null; changed: boolean }> => {
+  const done = await tx.games.updateMany({ where: { id: s.gameId, status: 'ACTIVE' }, data: { ...live, ...finishFields(s) } });
+  if (done.count === 0) return { elo: null, changed: false };
+  const white = s.players.white;
+  const black = s.players.black;
+  if (!s.rated || !white || !black) return { elo: null, changed: true };
+
+  // Khóa hai dòng users theo thứ tự id để hai ván cùng lúc không làm lệch Elo hay gây deadlock
+  const rows = await tx.$queryRaw<{ id: number; elo: number }[]>(Prisma.sql`SELECT id, elo FROM users WHERE id IN (${white.userId}, ${black.userId}) ORDER BY id FOR UPDATE`);
+  const current = (id: number) => rows.find((r) => r.id === id)!.elo;
+  const result = s.end!.result;
+  const elo = computeElo(current(white.userId), current(black.userId), result === '1-0' ? 1 : result === '0-1' ? 0 : 0.5);
+
+  for (const [color, userId] of [['white', white.userId], ['black', black.userId]] as const) {
+    const mine = result === '1/2-1/2' ? 'draws' : (result === '1-0') === (color === 'white') ? 'wins' : 'losses';
+    await tx.users.update({ where: { id: userId }, data: { elo: elo[color].after, [mine]: { increment: 1 } } });
+  }
+  await tx.rating_history.createMany({
+    data: [
+      { user_id: white.userId, game_id: s.gameId, elo_before: elo.white.before, elo_after: elo.white.after },
+      { user_id: black.userId, game_id: s.gameId, elo_before: elo.black.before, elo_after: elo.black.after },
+    ],
+  });
+  return { elo, changed: true };
+};
+
+/** Một nước đi: ghi moves và cập nhật games trong cùng một transaction (kèm kết quả và Elo nếu nước này kết thúc ván). Trả về Elo mới nếu có. */
+export const saveMove = (s: GameSession, o: MoveOutcome): Promise<EloChange | null> =>
+  prisma.$transaction(async (tx) => {
+    await tx.moves.create({
+      data: { game_id: s.gameId, ply: o.move.ply, san: o.move.san, uci: o.move.uci, fen_after: o.move.fen, time_spent_ms: o.timeSpentMs, clock_after_ms: o.clockAfterMs },
+    });
+    if (!s.end) {
+      await tx.games.update({ where: { id: s.gameId }, data: liveFields(s) });
+      return null;
+    }
+    return (await finishInTx(tx, s, liveFields(s))).elo;
+  });
+
+/** Ván kết thúc không qua nước đi (hết giờ, đầu hàng, thỏa thuận hòa, bỏ ván). Trả về Elo mới nếu có. */
+export const saveEnd = (s: GameSession): Promise<EloChange | null> => prisma.$transaction(async (tx) => (await finishInTx(tx, s, liveFields(s))).elo);
 
 /** Lúc server khởi động: phòng chờ của lần chạy trước không còn ai giữ nên đóng lại (ván ACTIVE được khôi phục, xem loadActiveGames). */
 export const abortOrphans = async (): Promise<number> => {

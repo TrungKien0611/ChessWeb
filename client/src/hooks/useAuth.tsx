@@ -10,6 +10,7 @@ interface AuthContextValue {
   login: (login: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
   logout: () => void;
+  refresh: () => Promise<void>; // tải lại thông tin người dùng (Elo mới sau ván)
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -43,7 +44,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, register, logout }), [user, loading, login, register, logout]);
+  const refresh = useCallback(async () => {
+    if (!sessionStorage.getItem(TOKEN_KEY)) return;
+    try {
+      setUser(await meApi());
+    } catch {
+      // giữ thông tin cũ nếu lỗi mạng
+    }
+  }, []);
+
+  const value = useMemo(() => ({ user, loading, login, register, logout, refresh }), [user, loading, login, register, logout, refresh]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

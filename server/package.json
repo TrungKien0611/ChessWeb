@@ -14,7 +14,8 @@
     "test:rejoin": "tsx scripts/test-rejoin.ts",
     "test:queue": "tsx scripts/test-queue.ts",
     "test:history": "tsx scripts/test-history.ts",
-    "db:sync": "prisma db pull && prisma generate"
+    "db:sync": "prisma db pull && prisma generate",
+    "test:elo": "tsx scripts/test-elo.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

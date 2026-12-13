@@ -23,7 +23,7 @@ import {
   sendChat,
   sendMove,
 } from '../../socket/gameApi';
-import type { ChatMessage, Color, GameOverReason, GameResult, GameStart, MoveInfo, PromotionPiece, Turn } from '../../types/game';
+import type { ChatMessage, Color, EloChange, GameOverReason, GameResult, GameStart, MoveInfo, PromotionPiece, Turn } from '../../types/game';
 import { gameStore } from './gameStore';
 import { makeClock } from './useClock';
 import type { ClockState } from './useClock';
@@ -31,6 +31,7 @@ import type { ClockState } from './useClock';
 export interface GameOver {
   reason: GameOverReason;
   winner: Color | null; // null = hòa
+  elo: EloChange | null; // null: ván không xếp hạng (hoặc chưa có)
 }
 
 const turnColor = (t: Turn): Color => (t === 'w' ? 'white' : 'black');
@@ -68,7 +69,7 @@ const ONLINE: Presence = { online: true, deadline: null, totalSec: 0 };
 
 /** Dựng toàn bộ giao diện ván từ GameState của server (game:start, game:state, ack của game:rejoin). */
 const viewFrom = (s: GameStart): View => {
-  const over: GameOver | null = s.status === 'FINISHED' && s.reason ? { reason: s.reason, winner: winnerOf(s.result) } : null;
+  const over: GameOver | null = s.status === 'FINISHED' && s.reason ? { reason: s.reason, winner: winnerOf(s.result), elo: s.elo ?? null } : null;
   const left = s.opponentGraceMsLeft ?? 0;
   return {
     start: s,
@@ -130,7 +131,7 @@ export function useGame(gameId: number) {
       setView((v) => {
         if (!v || p.ply <= v.moves.length) return v; // bỏ qua sự kiện đã nhận
         const over: GameOver | null = p.isGameOver
-          ? { reason: p.gameOverReason ?? 'checkmate', winner: p.gameOverReason === 'checkmate' ? (p.turn === 'w' ? 'black' : 'white') : null }
+          ? { reason: p.gameOverReason ?? 'checkmate', winner: p.gameOverReason === 'checkmate' ? (p.turn === 'w' ? 'black' : 'white') : null, elo: null }
           : null;
         return {
           ...v,
@@ -150,7 +151,7 @@ export function useGame(gameId: number) {
       setPending(null);
       setView((v) =>
         v
-          ? { ...v, over: { reason: p.reason, winner: p.winner }, clock: makeClock(p.clocks, p.serverTime, null) ?? (v.clock && { ...v.clock, running: null }), draw: null, notice: null, presence: ONLINE }
+          ? { ...v, over: { reason: p.reason, winner: p.winner, elo: p.elo ?? null }, clock: makeClock(p.clocks, p.serverTime, null) ?? (v.clock && { ...v.clock, running: null }), draw: null, notice: null, presence: ONLINE }
           : v,
       );
     });

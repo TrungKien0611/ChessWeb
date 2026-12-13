@@ -87,6 +87,8 @@ export class GameSession {
   readonly baseMs: number;
   readonly incMs: number;
   readonly rated: boolean;
+  /** Thay đổi Elo sau khi ván xếp hạng kết thúc; null nếu chưa kết thúc hoặc ván không xếp hạng. */
+  eloChange: { white: { before: number; after: number; delta: number }; black: { before: number; after: number; delta: number } } | null = null;
   readonly creatorId: number;
   readonly createdAt = Date.now();
   readonly players: Record<Color, Player | null> = { white: null, black: null };
@@ -265,6 +267,7 @@ export class GameSession {
       players: { white: publicPlayer(this.players.white), black: publicPlayer(this.players.black) },
       timeControl: this.timeControl,
       rated: this.rated,
+      elo: this.eloChange,
       chat: this.chat,
       serverTime: now,
     };

@@ -8,7 +8,9 @@ import { useAuth } from '../../hooks/useAuth';
 import { vi } from '../../i18n/vi';
 import { fetchStats } from '../../api/games';
 import { getErrorMessage } from '../../api/client';
+import { fetchRatingHistory } from '../../api/ranking';
 import { useApi } from '../../hooks/useApi';
+import { EloChart } from './EloChart';
 import { formatDate } from './HistoryPage';
 import { ResultBadge } from './resultBadge';
 
@@ -17,6 +19,8 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const t = vi.dashboard;
   const { data: s, error, reload } = useApi(fetchStats, 'stats');
+  const uid = user?.id ?? 0;
+  const rating = useApi(() => fetchRatingHistory(uid, 30), `rating${uid}`);
   const elo = s?.elo ?? user?.elo ?? 1200;
 
   return (
@@ -45,14 +49,22 @@ export default function DashboardPage() {
         <StatCard label={t.stats.elo} value={elo} icon={TrendingUp} />
         <StatCard label={t.stats.games} value={s?.games ?? '—'} hint={s ? t.record(s.wins, s.draws, s.losses) : undefined} icon={Gamepad2} />
         <StatCard label={t.stats.winRate} value={s ? `${s.winRate}%` : '—'} icon={Percent} />
-        <StatCard label={t.stats.rank} value="—" hint={t.rankSoon} icon={Award} />
+        <StatCard label={t.stats.rank} value={s?.rank ? `#${s.rank}` : '—'} hint={s && !s.rank ? t.rankNone : undefined} icon={Award} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <h2 className="font-serif text-xl font-medium text-stone-900">{t.eloChart.title}</h2>
-          <p className="mb-4 text-sm text-stone-500">{t.eloNote}</p>
-          <div className="flex h-64 items-center justify-center rounded-lg border border-dashed border-stone-300 text-sm text-stone-500">{vi.replay.analysisSoon}</div>
+          {rating.data && rating.data.length > 0 ? (
+            <>
+              <p className="mb-4 text-sm text-stone-500">{t.eloChart.subtitle(rating.data.length)}</p>
+              <EloChart points={rating.data} />
+            </>
+          ) : (
+            <div className="mt-4 flex h-64 items-center justify-center rounded-lg border border-dashed border-stone-300 px-4 text-center text-sm text-stone-500">
+              {rating.loading ? vi.errors.loading : t.eloEmpty}
+            </div>
+          )}
         </Card>
 
         <Card>

@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { AppError } from '../../utils/AppError';
 import { prisma } from '../../utils/prisma';
+import { rankOf, winRateOf } from '../leaderboard/leaderboard.service';
 import type { HistoryQuery } from './game.schema';
 
 type Outcome = 'win' | 'loss' | 'draw';
@@ -106,21 +107,26 @@ export const getGameDetail = async (gameId: number, viewer: { id: number; role: 
   };
 };
 
-export const getStats = async (user: { id: number; elo: number }) => {
+/** Số ván thắng/hòa/thua (mọi ván đã kết thúc) và các ván gần nhất của một người. */
+export const playerSummary = async (userId: number, recentCount: number) => {
   const [games, wins, draws, losses, recent] = await Promise.all([
-    prisma.games.count({ where: mine(user.id) }),
-    prisma.games.count({ where: outcomeWhere(user.id, 'win') }),
-    prisma.games.count({ where: outcomeWhere(user.id, 'draw') }),
-    prisma.games.count({ where: outcomeWhere(user.id, 'loss') }),
-    prisma.games.findMany({ where: mine(user.id), include: listInclude, orderBy: recentFirst, take: 5 }),
+    prisma.games.count({ where: mine(userId) }),
+    prisma.games.count({ where: outcomeWhere(userId, 'win') }),
+    prisma.games.count({ where: outcomeWhere(userId, 'draw') }),
+    prisma.games.count({ where: outcomeWhere(userId, 'loss') }),
+    prisma.games.findMany({ where: mine(userId), include: listInclude, orderBy: recentFirst, take: recentCount }),
   ]);
   return {
     games,
     wins,
     draws,
     losses,
-    winRate: games === 0 ? 0 : Math.round((wins / games) * 1000) / 10, // phần trăm, 1 chữ số thập phân
-    elo: user.elo,
-    recent: recent.map((g) => toListItem(g, user.id)),
+    winRate: winRateOf(wins, games),
+    recent: recent.map((g) => toListItem(g, userId)),
   };
+};
+
+export const getStats = async (user: { id: number; elo: number }) => {
+  const [summary, rank] = await Promise.all([playerSummary(user.id, 5), rankOf(user.id)]);
+  return { ...summary, elo: user.elo, rank };
 };

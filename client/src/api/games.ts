@@ -65,6 +65,7 @@ export interface UserStats {
   losses: number;
   winRate: number;
   elo: number;
+  rank: number | null; // hạng toàn cầu, null nếu chưa có ván xếp hạng
   recent: GameListItem[];
 }
 

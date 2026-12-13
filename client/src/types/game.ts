@@ -15,6 +15,16 @@ export type GameOverReason =
   | 'agreement'
   | 'abandoned';
 export type GameResult = '1-0' | '0-1' | '1/2-1/2';
+export interface EloSide {
+  before: number;
+  after: number;
+  delta: number;
+}
+/** Thay đổi Elo của hai bên sau ván xếp hạng; null với ván không xếp hạng. */
+export interface EloChange {
+  white: EloSide;
+  black: EloSide;
+}
 export interface Clocks {
   white: number; // mili giây còn lại
   black: number;
@@ -106,6 +116,7 @@ export interface GameStart {
   players: { white: PublicPlayer | null; black: PublicPlayer | null };
   timeControl: TimeControl;
   rated: boolean;
+  elo?: EloChange | null; // chỉ có khi ván đã kết thúc và xếp hạng
   serverTime: number;
 }
 export interface GameMoveOk {
@@ -133,6 +144,7 @@ export interface GameOverPayload {
   reason: GameOverReason;
   winner: Color | null; // null = hòa
   clocks: Clocks | null;
+  elo: EloChange | null;
   serverTime: number;
 }
 export interface DrawOffered {

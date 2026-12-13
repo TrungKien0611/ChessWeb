@@ -1,11 +1,17 @@
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import type { RatingPoint } from '../../api/ranking';
 import { vi } from '../../i18n/vi';
-import { eloHistory } from '../../mocks/data';
 
-export function EloChart({ current }: { current: number }) {
-  const data = eloHistory(current);
+const day = (iso: string) => new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' });
+
+/** Dãy điểm Elo từ rating-history: điểm đầu là Elo trước ván đầu tiên, mỗi ván thêm một điểm. */
+const toSeries = (points: RatingPoint[]) => [{ label: '', elo: points[0].before }, ...points.map((p) => ({ label: day(p.at), elo: p.after }))];
+
+export function EloChart({ points, height = 340 }: { points: RatingPoint[]; height?: number }) {
+  if (points.length === 0) return null;
+  const data = toSeries(points);
   return (
-    <ResponsiveContainer width="100%" height={340}>
+    <ResponsiveContainer width="100%" height={height}>
       <AreaChart data={data} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
         <defs>
           <linearGradient id="eloFill" x1="0" y1="0" x2="0" y2="1">
@@ -23,11 +29,8 @@ export function EloChart({ current }: { current: number }) {
           width={48}
           tick={{ fill: '#78716c', fontSize: 12 }}
         />
-        <Tooltip
-          formatter={(value) => [value, vi.dashboard.eloChart.tooltip]}
-          contentStyle={{ borderRadius: 12, border: '1px solid #e7e5e4', fontSize: 13 }}
-        />
-        <Area type="monotone" dataKey="elo" stroke="#334d3b" strokeWidth={2.5} fill="url(#eloFill)" dot={false} activeDot={{ r: 5 }} />
+        <Tooltip formatter={(value) => [value, vi.dashboard.eloChart.tooltip]} contentStyle={{ borderRadius: 12, border: '1px solid #e7e5e4', fontSize: 13 }} />
+        <Area type="monotone" dataKey="elo" stroke="#334d3b" strokeWidth={2.5} fill="url(#eloFill)" dot={data.length < 30} activeDot={{ r: 5 }} />
       </AreaChart>
     </ResponsiveContainer>
   );

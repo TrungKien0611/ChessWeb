@@ -100,8 +100,8 @@ export const vi = {
     topPercent: (p: number) => `Top ${p}% người chơi`,
     eloChart: { title: 'Biến động Elo', subtitle: (n: number) => `${n} ván xếp hạng gần nhất`, tooltip: 'Elo' },
     recent: { title: 'Ván gần đây', viewAll: 'Xem tất cả', vs: 'vs', empty: 'Chưa có ván nào. Hãy chơi ván đầu tiên!' },
-    eloNote: 'Elo xếp hạng sẽ cập nhật khi hệ thống tính điểm hoàn thiện',
-    rankSoon: 'Sắp ra mắt',
+    rankNone: 'Chưa xếp hạng',
+    eloEmpty: 'Chưa có ván xếp hạng nào. Hãy chơi một ván để biểu đồ xuất hiện.',
   },
   matchmaking: {
     title: 'Tìm trận',
@@ -187,6 +187,8 @@ export const vi = {
     over: {
       review: 'Xem lại ván',
       close: 'Xem bàn cờ',
+      unrated: 'Ván không xếp hạng',
+      elo: (before: number, after: number, delta: number) => `Elo: ${before} → ${after} (${delta > 0 ? '+' : ''}${delta})`,
       // Lý do hiển thị theo góc nhìn của mình; mã không có ở đây dùng common.endReasons
       reasonWin: { timeout: 'Đối thủ hết giờ', resign: 'Đối thủ đầu hàng', checkmate: 'Chiếu hết', abandoned: 'Đối thủ bỏ ván' } as Record<string, string>,
       reasonLose: { timeout: 'Bạn hết giờ', resign: 'Bạn đã đầu hàng', checkmate: 'Bạn bị chiếu hết', abandoned: 'Bạn đã bỏ ván' } as Record<string, string>,
@@ -263,7 +265,14 @@ export const vi = {
   leaderboard: {
     title: 'Bảng xếp hạng',
     subtitle: 'Những người chơi có Elo cao nhất.',
-    columns: { rank: 'Hạng', player: 'Người chơi', elo: 'Elo', record: 'Thắng / Hòa / Thua' },
+    columns: { rank: 'Hạng', player: 'Người chơi', elo: 'Elo', games: 'Số ván', winRate: 'Tỉ lệ thắng' },
+    myRank: 'Hạng của bạn',
+    myRankLine: (elo: number, games: number, winRate: number) => `Elo ${elo} · ${games} ván · thắng ${winRate}%`,
+    noRank: 'Bạn chưa có hạng. Hãy chơi một ván xếp hạng để vào bảng.',
+    rankNote: 'Chỉ tính các ván xếp hạng. Hòa Elo thì ai nhiều ván hơn đứng trước.',
+    emptyTitle: 'Chưa có ai trên bảng',
+    emptyDesc: 'Bảng xếp hạng sẽ có tên sau ván xếp hạng đầu tiên.',
+    pager: { prev: 'Trước', next: 'Sau', page: (p: number, total: number) => `Trang ${p} / ${total}`, total: (n: number) => `${n} người chơi` },
   },
   tournaments: {
     title: 'Giải đấu',
@@ -273,8 +282,16 @@ export const vi = {
   profile: {
     title: 'Hồ sơ',
     subtitle: 'Thông tin tài khoản của bạn.',
+    otherSubtitle: 'Thông tin người chơi.',
     fields: { username: 'Tên đăng nhập', email: 'Email', role: 'Vai trò', joined: 'Ngày tham gia' },
-    stats: { elo: 'Elo', wins: 'Thắng', draws: 'Hòa', losses: 'Thua' },
+    stats: { elo: 'Elo', rank: 'Hạng', games: 'Số ván', wins: 'Thắng', draws: 'Hòa', losses: 'Thua', winRate: 'Tỉ lệ thắng' },
+    joined: (d: string) => `Tham gia ${d}`,
+    unranked: 'Chưa xếp hạng',
+    chartTitle: 'Biến động Elo',
+    chartEmpty: 'Chưa có ván xếp hạng nào để vẽ biểu đồ.',
+    recent: 'Ván gần đây',
+    notFound: 'Không tìm thấy người chơi này.',
+    back: 'Về bảng xếp hạng',
   },
   settings: {
     title: 'Cài đặt',

@@ -158,7 +158,7 @@ export class GameService {
       const hadOffer = s.drawOfferBy !== null;
       const out = s.playMove(userId, input, now);
       try {
-        await saveMove(s, out);
+        s.eloChange = await saveMove(s, out);
       } catch (err) {
         s.restore(snap);
         throw err;
@@ -368,7 +368,7 @@ export class GameService {
     const snap = s.snapshot();
     apply(Date.now());
     try {
-      await saveEnd(s);
+      s.eloChange = await saveEnd(s);
     } catch (err) {
       s.restore(snap);
       throw err;
@@ -376,15 +376,32 @@ export class GameService {
     this.afterEnd(s);
   }
 
+  /** Socket của hai người giữ Elo lúc đăng nhập; cập nhật để ván sau (ghép nhanh, tạo phòng) dùng Elo mới. */
+  private syncSocketElo(s: GameSession): void {
+    const e = s.eloChange;
+    if (!e) return;
+    for (const c of ['white', 'black'] as const) {
+      const p = s.players[c];
+      if (!p) continue;
+      p.elo = e[c].after;
+      void this.io
+        .in(userRoom(p.userId))
+        .fetchSockets()
+        .then((list) => list.forEach((rs) => rs.data.user && (rs.data.user.elo = e[c].after)))
+        .catch(() => {});
+    }
+  }
+
   private overPayload(s: GameSession) {
     const now = Date.now();
     const end = s.end!;
-    return { gameId: s.gameId, result: end.result, reason: end.reason, winner: end.winner, clocks: s.clocks(now), elo: null, serverTime: now }; // chưa tính Elo
+    return { gameId: s.gameId, result: end.result, reason: end.reason, winner: end.winner, clocks: s.clocks(now), elo: s.eloChange, serverTime: now };
   }
 
   private afterEnd(s: GameSession): void {
     this.clearTimer(s.gameId);
     for (const c of ['white', 'black'] as const) this.clearOffline(s.gameId, c);
+    this.syncSocketElo(s);
     this.io.to(gameRoom(s.gameId)).emit('game:over', this.overPayload(s));
     gameManager.scheduleCleanup(s);
   }

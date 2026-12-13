@@ -45,6 +45,7 @@ export function AppRoutes() {
           <Route path="leaderboard" element={<LeaderboardPage />} />
           <Route path="tournaments" element={<TournamentsPage />} />
           <Route path="profile" element={<ProfilePage />} />
+          <Route path="profile/:id" element={<ProfilePage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Route>

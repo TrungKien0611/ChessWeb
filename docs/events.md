@@ -117,7 +117,7 @@ Giá trị:
 - `game:over.result`: `"1-0"` (trắng thắng), `"0-1"` (đen thắng) hoặc `"1/2-1/2"` (hòa).
 - `game:over.reason`: `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`, `timeout`, `resign`, `agreement`, `abandoned`.
 - `game:over.winner`: `"white"`, `"black"` hoặc `null` (hòa).
-- `game:over.elo`: luôn `null` (chưa tính Elo). Sau này: `{ white: { before, after }, black: { before, after } }`.
+- `game:over.elo`: `null` với ván không xếp hạng; ván xếp hạng là `{ white: { before, after, delta }, black: { before, after, delta } }` (`delta = after - before`). Elo đã được lưu cùng transaction với kết quả ván trước khi phát sự kiện. `game:state` của ván đã kết thúc cũng có trường `elo` cùng dạng (các trạng thái khác là `null`).
 - `by`: `"white"` hoặc `"black"`.
 - Khi nước đi kết thúc ván, server phát `game:move_ok` trước rồi `game:over`. `game:over` được phát **đúng một lần** cho mỗi ván.
 - Không có sự kiện `game:clock` riêng: đồng hồ nằm trong `game:start`, `game:move_ok` và `game:over`. Client tự đếm ngược giữa các sự kiện (xem mục 7).
@@ -143,6 +143,7 @@ Giá trị:
   },
   "timeControl": "3+2",
   "rated": false,
+  "elo": null,
   "roomCode": null,
   "chat": [],
   "opponentOnline": true,

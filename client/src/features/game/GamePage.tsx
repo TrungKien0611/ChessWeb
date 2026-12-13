@@ -8,12 +8,13 @@ import { ConnectionStatus } from '../../components/ui/ConnectionStatus';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { Modal } from '../../components/ui/Modal';
 import { PageHeader } from '../../components/ui/PageHeader';
+import { useAuth } from '../../hooks/useAuth';
 import { useSocket } from '../../hooks/useSocket';
 import { vi } from '../../i18n/vi';
 import type { Color, PublicPlayer } from '../../types/game';
 import { ChatBox } from './ChatBox';
 import { GameBoard } from './GameBoard';
-import { GameOverDialog, resultTexts } from './GameOverDialog';
+import { EloLine, GameOverDialog, resultTexts } from './GameOverDialog';
 import { MoveList } from './MoveList';
 import { formatClock, LOW_TIME_MS, useClock } from './useClock';
 import { useGame } from './useGame';
@@ -102,6 +103,11 @@ function GameScreen({ gameId }: { gameId: number }) {
   const clocks = useClock(view?.clock ?? null);
   const [confirmResign, setConfirmResign] = useState(false);
   const [dialogClosed, setDialogClosed] = useState(false);
+  const { refresh } = useAuth();
+  const finished = !!view?.over;
+  useEffect(() => {
+    if (finished) void refresh(); // Elo mới đã được lưu trước khi game:over được gửi
+  }, [finished, refresh]);
 
   const last = view?.moves[view.moves.length - 1];
   const lastMove = pending ?? (last ? { from: last.uci.slice(0, 2), to: last.uci.slice(2, 4) } : null);
@@ -161,6 +167,7 @@ function GameScreen({ gameId }: { gameId: number }) {
             <div className="mt-3 rounded-lg bg-stone-100 px-4 py-3">
               <p className="font-semibold text-stone-900">{resultTexts(view.over, me).title}</p>
               <p className="text-sm text-stone-600">{resultTexts(view.over, me).reason}</p>
+              <EloLine over={view.over} me={me} rated={view.start.rated} className="mt-1 text-sm" />
               <Button className="mt-3 w-full" onClick={() => navigate(MATCHMAKING)}>
                 {t.backToMatchmaking}
               </Button>
@@ -221,7 +228,7 @@ function GameScreen({ gameId }: { gameId: number }) {
         </Modal>
       )}
 
-      {view.over && !dialogClosed && <GameOverDialog gameId={gameId} over={view.over} me={me} onBack={() => navigate(MATCHMAKING)} onClose={() => setDialogClosed(true)} />}
+      {view.over && !dialogClosed && <GameOverDialog gameId={gameId} over={view.over} me={me} rated={view.start.rated} onBack={() => navigate(MATCHMAKING)} onClose={() => setDialogClosed(true)} />}
     </>
   );
 }
