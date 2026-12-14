@@ -9,6 +9,7 @@ import {
   offerDraw,
   onDrawCancelled,
   onDrawDeclined,
+  onGameAborted,
   onDrawOffered,
   onGameOver,
   onChatMessage,
@@ -95,6 +96,7 @@ export function useGame(gameId: number) {
   const [view, setView] = useState<View | null>(() => initial(gameId));
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [aborted, setAborted] = useState<string | null>(null); // ván đấu máy bị hủy vì engine lỗi
   const [missing, setMissing] = useState(false); // game:rejoin báo ván không tồn tại hoặc không thuộc mình
 
   useEffect(() => {
@@ -159,10 +161,15 @@ export function useGame(gameId: number) {
       if (p.gameId === gameId) setView((v) => (v ? { ...v, draw: p.by, notice: null } : v));
     });
     const offDrawDeclined = onDrawDeclined(socket, (p) => {
-      if (p.gameId === gameId) setView((v) => (v ? { ...v, draw: null, notice: p.by !== v.start.color ? vi.game.drawOffer.declined : null } : v));
+      if (p.gameId === gameId) setView((v) => (v ? { ...v, draw: null, notice: p.by !== v.start.color ? (v.start.engine ? vi.game.drawOffer.declinedByEngine : vi.game.drawOffer.declined) : null } : v));
     });
     const offDrawCancelled = onDrawCancelled(socket, (p) => {
       if (p.gameId === gameId) setView((v) => (v ? { ...v, draw: null } : v));
+    });
+    const offAborted = onGameAborted(socket, (p) => {
+      if (p.gameId !== gameId) return;
+      setPending(null);
+      setAborted(p.message || vi.game.aborted.message);
     });
     const offRejected = onMoveRejected(socket, (p) => {
       if (p.gameId !== gameId) return;
@@ -182,6 +189,7 @@ export function useGame(gameId: number) {
       offDrawOffered();
       offDrawDeclined();
       offDrawCancelled();
+      offAborted();
     };
   }, [socket, gameId]);
 
@@ -230,6 +238,7 @@ export function useGame(gameId: number) {
 
   return {
     view,
+    aborted,
     missing,
     say,
     pending,

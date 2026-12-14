@@ -12,6 +12,8 @@ export type GameErrorCode =
   | 'NO_DRAW_OFFER'
   | 'ALREADY_IN_QUEUE'
   | 'RATE_LIMITED'
+  | 'ENGINE_UNAVAILABLE'
+  | 'CHAT_DISABLED'
   | 'VALIDATION_ERROR';
 
 export class GameError extends Error {

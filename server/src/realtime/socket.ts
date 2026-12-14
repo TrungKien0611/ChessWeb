@@ -15,7 +15,7 @@ import { registerRoomHandlers } from './handlers/room.handler';
 import { userRoom } from './rooms';
 
 // Các sự kiện đã có handler thật; phần còn lại tạm trả NOT_IMPLEMENTED (sau khi kiểm tra payload)
-const IMPLEMENTED = new Set<ClientEventName>(['room:create', 'room:join', 'room:cancel', 'game:move', 'game:resign', 'game:offer_draw', 'game:accept_draw', 'game:decline_draw', 'game:rejoin', 'queue:join', 'queue:leave', 'chat:send']);
+const IMPLEMENTED = new Set<ClientEventName>(['room:create', 'room:join', 'room:cancel', 'pve:start', 'game:move', 'game:resign', 'game:offer_draw', 'game:accept_draw', 'game:decline_draw', 'game:rejoin', 'queue:join', 'queue:leave', 'chat:send']);
 
 export const initSocket = (httpServer: HttpServer) => {
   const io = new Server(httpServer, { cors: { origin: env.CLIENT_URL } });

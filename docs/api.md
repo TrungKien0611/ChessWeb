@@ -156,7 +156,7 @@ Phản hồi `200`:
     "items": [
       {
         "id": 124,
-        "opponent": { "id": 4, "username": "player3", "elo": null },
+        "mode": "PVP", "opponent": { "id": 4, "username": "player3", "elo": null, "isBot": false },
         "color": "black",
         "outcome": "win",
         "result": "0-1",
@@ -172,7 +172,7 @@ Phản hồi `200`:
 }
 ```
 
-- `opponent`: `null` nếu đấu máy (chưa có). `opponent.elo`: Elo của đối thủ **trước ván** lấy từ `rating_history`; `null` với ván không xếp hạng (và ván cũ chưa có Elo).
+- `mode`: `"PVP"` hoặc `"PVE"` (đấu máy). `opponent`: với ván máy là `{ "id": null, "username": "Stockfish (Dễ)", "elo": null, "isBot": true }` (tên theo mức Dễ/Trung bình/Khó); người thật có `isBot: false`. `opponent.elo`: Elo của đối thủ **trước ván** lấy từ `rating_history`; `null` với ván không xếp hạng (và ván cũ chưa có Elo).
 - `outcome`: `win`, `loss` hoặc `draw` theo góc nhìn của người gọi. `result`: `1-0`, `0-1` hoặc `1/2-1/2`. `reason`: `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`, `timeout`, `resign`, `agreement`, `abandoned`.
 - `timeControl`: dạng `"<phút>+<giây thưởng>"`. `totalPages` tối thiểu 1; trang vượt quá thì `items` rỗng nhưng `total` vẫn đúng.
 - Một truy vấn lấy luôn người chơi, số nước và Elo (không N+1).
@@ -187,8 +187,8 @@ Phản hồi `200`:
 {
   "data": {
     "id": 121, "mode": "PVP",
-    "white": { "id": 2, "username": "player1", "elo": null },
-    "black": { "id": 3, "username": "player2", "elo": null },
+    "white": { "id": 2, "username": "player1", "elo": null, "isBot": false },
+    "black": { "id": 3, "username": "player2", "elo": null, "isBot": false },
     "myColor": "white", "outcome": "win", "result": "1-0", "reason": "checkmate",
     "timeControl": "3+2", "rated": false,
     "startedAt": "2026-12-13T05:47:50.000Z", "endedAt": "2026-12-13T05:48:02.000Z",
@@ -210,6 +210,8 @@ Phản hồi `200`:
 | 404 | `NOT_FOUND` | Không có ván này |
 | 409 | `GAME_NOT_FINISHED` | Ván chưa kết thúc (đang chờ/đang chơi/đã hủy) |
 
+Ván đấu máy (`mode: "PVE"`): bên của máy có dạng `{ "id": null, "username": "Stockfish (Dễ)", "elo": null, "isBot": true }` ở `white`/`black`; người xem vẫn phải là người chơi của ván hoặc admin.
+
 ### GET /api/users/me/stats
 
 Cần đăng nhập. Thắng/hòa/thua tính trực tiếp từ **mọi ván đã kết thúc** (kể cả ván không xếp hạng). Phản hồi `200`:
@@ -221,7 +223,7 @@ Cần đăng nhập. Thắng/hòa/thua tính trực tiếp từ **mọi ván đ�
     "winRate": 20,
     "elo": 1200,
     "rank": 12,
-    "recent": [ { "id": 124, "opponent": { "id": 4, "username": "player3", "elo": 1200 }, "color": "black", "outcome": "win", "result": "0-1", "reason": "checkmate", "timeControl": "3+2", "movesCount": 4, "rated": true, "endedAt": "..." } ]
+    "recent": [ { "id": 124, "mode": "PVP", "opponent": { "id": 4, "username": "player3", "elo": 1200, "isBot": false }, "color": "black", "outcome": "win", "result": "0-1", "reason": "checkmate", "timeControl": "3+2", "movesCount": 4, "rated": true, "endedAt": "..." } ]
   }
 }
 ```
@@ -255,7 +257,7 @@ Cần đăng nhập, xem được hồ sơ của người khác. `:id` không ph
   "data": {
     "id": 7, "username": "player1", "joinedAt": "...", "elo": 1216, "rank": 1,
     "games": 65, "wins": 13, "draws": 7, "losses": 45, "winRate": 20,
-    "recent": [ { "id": 124, "opponent": { "id": 4, "username": "player3", "elo": 1200 }, "color": "black", "outcome": "win", "result": "0-1", "reason": "checkmate", "timeControl": "3+2", "movesCount": 4, "rated": true, "endedAt": "..." } ]
+    "recent": [ { "id": 124, "mode": "PVP", "opponent": { "id": 4, "username": "player3", "elo": 1200, "isBot": false }, "color": "black", "outcome": "win", "result": "0-1", "reason": "checkmate", "timeControl": "3+2", "movesCount": 4, "rated": true, "endedAt": "..." } ]
   }
 }
 ```

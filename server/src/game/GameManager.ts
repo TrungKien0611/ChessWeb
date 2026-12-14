@@ -15,7 +15,7 @@ class GameManager {
   register(session: GameSession): void {
     this.assertFree(session.creatorId);
     this.games.set(session.gameId, session);
-    this.codes.set(session.code, session);
+    if (session.code) this.codes.set(session.code, session); // ván đấu máy không có mã phòng
   }
 
   getById(gameId: number): GameSession | undefined {
@@ -29,7 +29,7 @@ class GameManager {
   /** Ván đang chờ hoặc đang chơi của một người (mỗi người tối đa một ván như vậy). */
   findActiveByUser(userId: number): GameSession | undefined {
     for (const s of this.games.values()) {
-      if (s.status !== 'FINISHED' && s.colorOf(userId)) return s;
+      if ((s.status === 'WAITING' || s.status === 'ACTIVE') && s.colorOf(userId)) return s;
     }
     return undefined;
   }

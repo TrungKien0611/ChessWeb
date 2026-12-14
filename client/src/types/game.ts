@@ -14,6 +14,12 @@ export type GameOverReason =
   | 'resign'
   | 'agreement'
   | 'abandoned';
+export type EngineLevel = 'easy' | 'medium' | 'hard';
+export interface EngineInfo {
+  color: Color; // màu của máy
+  level: EngineLevel;
+  name: string; // "Stockfish (Dễ)"
+}
 export type GameResult = '1-0' | '0-1' | '1/2-1/2';
 export interface EloSide {
   before: number;
@@ -41,6 +47,11 @@ export interface RoomCreatePayload {
 export interface RoomCreateResult {
   gameId: number;
   code: string;
+}
+export interface PveStartPayload {
+  level: EngineLevel;
+  color: Color | 'random';
+  timeControl: TimeControl;
 }
 export interface RoomJoinPayload {
   code: string;
@@ -99,8 +110,9 @@ export interface MoveInfo {
 export interface GameStart {
   gameId: number;
   roomCode?: string | null; // chỉ có khi status là WAITING
-  mode: 'PVP';
-  status: 'WAITING' | 'ACTIVE' | 'FINISHED';
+  mode: 'PVP' | 'PVE';
+  engine?: EngineInfo | null; // chỉ ván đấu máy; bên của máy có players.<màu> = null
+  status: 'WAITING' | 'ACTIVE' | 'FINISHED' | 'ABORTED';
   result?: GameResult | null;
   reason?: GameOverReason | null;
   opponentOnline?: boolean;
@@ -150,6 +162,13 @@ export interface GameOverPayload {
 export interface DrawOffered {
   gameId: number;
   by: Color; // bên xin hòa
+}
+/** Ván đấu máy bị hủy vì Stockfish lỗi (không có kết quả). */
+export interface GameAborted {
+  gameId: number;
+  code: string;
+  message: string;
+  serverTime: number;
 }
 export interface DrawDeclined {
   gameId: number;

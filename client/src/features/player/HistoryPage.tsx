@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom';
 import { fetchHistory } from '../../api/games';
 import type { GameListItem, HistoryFilter } from '../../api/games';
 import { getErrorMessage } from '../../api/client';
-import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { DataTable } from '../../components/ui/DataTable';
 import type { Column } from '../../components/ui/DataTable';
@@ -13,6 +12,7 @@ import { PageHeader } from '../../components/ui/PageHeader';
 import { Tabs } from '../../components/ui/Tabs';
 import { useApi } from '../../hooks/useApi';
 import { vi } from '../../i18n/vi';
+import { OpponentCell } from './OpponentCell';
 import { ResultBadge } from './resultBadge';
 
 const LIMIT = 10;
@@ -26,12 +26,7 @@ const columns: Column<GameListItem>[] = [
   {
     key: 'opponent',
     header: c.opponent,
-    render: (g) => (
-      <span className="flex items-center gap-2 font-medium">
-        <Avatar name={g.opponent?.username ?? '?'} size={28} />
-        {g.opponent?.username ?? '—'}
-      </span>
-    ),
+    render: (g) => <OpponentCell game={g} />,
   },
   { key: 'color', header: c.color, render: (g) => vi.common.colors[g.color] },
   { key: 'result', header: c.result, render: (g) => (g.outcome ? <ResultBadge result={g.outcome} /> : '—') },

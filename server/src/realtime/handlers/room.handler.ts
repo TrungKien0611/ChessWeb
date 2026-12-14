@@ -26,6 +26,13 @@ export function registerRoomHandlers(io: Server, socket: Socket, service: GameSe
     return ok();
   });
 
+  // Đấu máy: ván ACTIVE ngay, game:start do GameService phát cho người chơi
+  handle(socket, 'pve:start', async ({ level, color, timeControl }) => {
+    queue.assertNotQueued(user.id);
+    const session = await service.startVsEngine(me(), { level, color, timeControl });
+    return ok({ gameId: session.gameId });
+  });
+
   // game:start do GameService phát cho cả hai người
   handle(socket, 'room:join', async ({ code }) => {
     queue.assertNotQueued(user.id);

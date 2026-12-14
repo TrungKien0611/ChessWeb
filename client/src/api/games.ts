@@ -7,7 +7,8 @@ export type HistoryFilter = 'all' | Outcome;
 
 export interface GameListItem {
   id: number;
-  opponent: { id: number; username: string; elo: number | null } | null;
+  mode: 'PVP' | 'PVE'; // PVE: đấu máy
+  opponent: GamePlayer | null;
   color: 'white' | 'black';
   outcome: Outcome | null;
   result: '1-0' | '0-1' | '1/2-1/2' | null;
@@ -27,9 +28,10 @@ export interface HistoryPage {
 }
 
 export interface GamePlayer {
-  id: number;
+  id: number | null; // null: máy (Stockfish)
   username: string;
   elo: number | null;
+  isBot: boolean;
 }
 
 export interface GameMove {

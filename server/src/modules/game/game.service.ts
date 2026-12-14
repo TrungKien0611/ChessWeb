@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { engineName, levelFromDb } from '../../game/engineLevels';
 import { AppError } from '../../utils/AppError';
 import { prisma } from '../../utils/prisma';
 import { rankOf, winRateOf } from '../leaderboard/leaderboard.service';
@@ -31,16 +32,18 @@ const colorOf = (g: { white_id: number | null; black_id: number | null }, userId
 
 const sideOf = (g: ListRow, color: Color) => {
   const u = color === 'white' ? g.users_games_white_idTousers : g.users_games_black_idTousers;
-  if (!u) return null;
+  // Ván đấu máy: bên không có người là Stockfish (không có id, không có Elo)
+  if (!u) return g.engine_level ? { id: null, username: engineName(levelFromDb(g.engine_level)), elo: null, isBot: true } : null;
   // Elo lúc đó lấy từ rating_history; chưa tính Elo thì để null
-  return { id: u.id, username: u.username, elo: g.rating_history.find((r) => r.user_id === u.id)?.elo_before ?? null };
+  return { id: u.id, username: u.username, elo: g.rating_history.find((r) => r.user_id === u.id)?.elo_before ?? null, isBot: false };
 };
 
 const toListItem = (g: ListRow, userId: number) => {
   const color = colorOf(g, userId)!;
   return {
     id: g.id,
-    opponent: sideOf(g, color === 'white' ? 'black' : 'white'), // null nếu đấu máy
+    mode: g.mode, // PVP hoặc PVE (đấu máy)
+    opponent: sideOf(g, color === 'white' ? 'black' : 'white'),
     color,
     outcome: outcomeOf(g, color),
     result: g.result ? RESULT_TEXT[g.result] : null,

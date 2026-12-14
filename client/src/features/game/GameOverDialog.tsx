@@ -16,8 +16,9 @@ export function resultTexts(over: GameOver, me: Color) {
 }
 
 /** Thay đổi Elo của mình ("1200 → 1216 (+16)"), hoặc "Ván không xếp hạng". */
-export function EloLine({ over, me, rated, className = '' }: { over: GameOver; me: Color; rated: boolean; className?: string }) {
+export function EloLine({ over, me, rated, vsEngine = false, className = '' }: { over: GameOver; me: Color; rated: boolean; vsEngine?: boolean; className?: string }) {
   const o = vi.game.over;
+  if (vsEngine) return <p className={`text-stone-500 ${className}`}>{o.engineUnrated}</p>;
   if (!rated) return <p className={`text-stone-500 ${className}`}>{o.unrated}</p>;
   const mine = over.elo?.[me];
   if (!mine) return null;
@@ -30,18 +31,19 @@ interface Props {
   over: GameOver;
   me: Color;
   rated: boolean;
+  vsEngine?: boolean;
   onBack: () => void;
   onClose: () => void; // đóng hộp thoại để xem lại bàn cờ
 }
 
-export function GameOverDialog({ gameId, over, me, rated, onBack, onClose }: Props) {
+export function GameOverDialog({ gameId, over, me, rated, vsEngine, onBack, onClose }: Props) {
   const { outcome, title, reason } = resultTexts(over, me);
   const tone = outcome === 'win' ? 'text-moss' : outcome === 'lose' ? 'text-red-700' : 'text-stone-700';
   return (
     <Modal title={vi.game.result.title} onClose={onClose}>
       <p className={`font-serif text-3xl font-medium ${tone}`}>{title}</p>
       <p className="mt-1 text-stone-600">{reason}</p>
-      <EloLine over={over} me={me} rated={rated} className="mt-2 text-lg" />
+      <EloLine over={over} me={me} rated={rated} vsEngine={vsEngine} className="mt-2 text-lg" />
       <div className="mt-6 flex flex-col gap-2">
         <Button onClick={onBack}>{vi.game.backToMatchmaking}</Button>
         <Link to={`/app/games/${gameId}/replay`}>

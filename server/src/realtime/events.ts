@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ENGINE_LEVEL_KEYS } from '../game/engineLevels';
 import { TIME_CONTROL_KEYS } from '../game/timeControls';
 
 export type Ack<T = unknown> = { ok: true; data?: T } | { ok: false; error: { code: string; message: string } };
@@ -24,6 +25,11 @@ export const clientEvents = {
       .regex(/^[A-Z0-9]{6}$/, 'Mã phòng gồm 6 ký tự chữ hoặc số'),
   }),
   'room:cancel': z.object({}),
+  'pve:start': z.object({
+    level: z.enum(ENGINE_LEVEL_KEYS, { error: 'Mức độ không hợp lệ' }),
+    color: z.enum(['white', 'black', 'random'], { error: 'Màu quân không hợp lệ' }).default('random'),
+    timeControl: z.enum(TIME_CONTROL_KEYS, { error: 'Bộ thời gian không hợp lệ' }),
+  }),
   'queue:join': z.object({
     timeControl: z.enum(TIME_CONTROL_KEYS, { error: 'Bộ thời gian không hợp lệ' }),
   }),

@@ -1,5 +1,6 @@
 import { Award, Gamepad2, Percent, Swords, TrendingUp } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { Cpu } from 'lucide-react';
 import { Avatar } from '../../components/ui/Avatar';
 import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
@@ -78,7 +79,13 @@ export default function DashboardPage() {
           <ul className="divide-y divide-stone-100">
             {(s?.recent ?? []).map((g) => (
               <li key={g.id} onClick={() => navigate(`/app/games/${g.id}/replay`)} className="flex cursor-pointer items-center gap-3 py-3 hover:bg-stone-50/60">
-                <Avatar name={g.opponent?.username ?? '?'} />
+                {g.mode === 'PVE' ? (
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-stone-200 text-stone-600">
+                    <Cpu size={20} />
+                  </span>
+                ) : (
+                  <Avatar name={g.opponent?.username ?? '?'} />
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-stone-900">
                     {t.recent.vs} {g.opponent?.username ?? '—'}

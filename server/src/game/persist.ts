@@ -1,6 +1,8 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../utils/prisma';
 import { computeElo } from './elo';
+import { ENGINE_LEVELS } from './engineLevels';
+import type { EngineLevel } from './engineLevels';
 import type { EloSide } from './elo';
 import type { Color, GameSession, MoveOutcome, ResultCode, TimeControl } from './GameSession';
 import { parseTimeControl } from './timeControls';
@@ -39,6 +41,28 @@ export const insertWaitingGame = (d: { code: string; timeControl: TimeControl; r
       room_code: d.code,
       white_time_ms: baseMs,
       black_time_ms: baseMs,
+    },
+    select: { id: true },
+  });
+};
+
+/** Ván người với máy: ACTIVE ngay. Bên của máy để trống (white_id hoặc black_id là NULL), không xếp hạng. */
+export const insertEngineGame = (d: { timeControl: TimeControl; level: EngineLevel; humanId: number; humanColor: Color }) => {
+  const { baseMs, incMs } = parseTimeControl(d.timeControl);
+  const now = new Date();
+  return prisma.games.create({
+    data: {
+      mode: 'PVE',
+      engine_level: ENGINE_LEVELS[d.level].db,
+      [d.humanColor === 'white' ? 'white_id' : 'black_id']: d.humanId,
+      base_time_ms: baseMs,
+      increment_ms: incMs,
+      is_rated: false,
+      status: 'ACTIVE',
+      white_time_ms: baseMs,
+      black_time_ms: baseMs,
+      started_at: now,
+      turn_started_at: now,
     },
     select: { id: true },
   });
@@ -121,7 +145,7 @@ export const abortGame = (gameId: number) =>
 /** Các ván PvP đang ACTIVE trong CSDL, kèm nước đi và người chơi, để dựng lại trong bộ nhớ. */
 export const loadActiveGames = () =>
   prisma.games.findMany({
-    where: { status: 'ACTIVE', mode: 'PVP' },
+    where: { status: 'ACTIVE' }, // cả ván người với người (PVP) và đấu máy (PVE)
     include: {
       moves: { orderBy: { ply: 'asc' }, select: { uci: true } },
       users_games_white_idTousers: { select: { id: true, username: true, elo: true } },

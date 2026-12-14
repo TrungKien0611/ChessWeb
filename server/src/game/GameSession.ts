@@ -1,12 +1,14 @@
 import { Chess } from 'chess.js';
 import type { Square } from 'chess.js';
+import { engineName } from './engineLevels';
+import type { EngineLevel } from './engineLevels';
 import { GameError } from './errors';
 import { parseTimeControl } from './timeControls';
 import type { TimeControl } from './timeControls';
 
 export type { TimeControl };
 export type Color = 'white' | 'black';
-export type GameStatus = 'WAITING' | 'ACTIVE' | 'FINISHED';
+export type GameStatus = 'WAITING' | 'ACTIVE' | 'FINISHED' | 'ABORTED'; // ABORTED: ván bị hủy (lỗi engine), không có kết quả
 export type Promotion = 'q' | 'r' | 'b' | 'n';
 /** Lý do kết thúc ngay sau một nước đi (do chess.js phát hiện). */
 export type GameOverReason = 'checkmate' | 'stalemate' | 'insufficient_material' | 'threefold' | 'fifty_move';
@@ -90,6 +92,8 @@ export class GameSession {
   /** Thay đổi Elo sau khi ván xếp hạng kết thúc; null nếu chưa kết thúc hoặc ván không xếp hạng. */
   eloChange: { white: { before: number; after: number; delta: number }; black: { before: number; after: number; delta: number } } | null = null;
   readonly creatorId: number;
+  /** Ván đấu máy: máy cầm màu `color`, ô `players[color]` luôn là null. */
+  bot: { color: Color; level: EngineLevel } | null = null;
   readonly createdAt = Date.now();
   readonly players: Record<Color, Player | null> = { white: null, black: null };
   readonly moves: MoveRecord[] = [];
@@ -175,7 +179,17 @@ export class GameSession {
 
   /** Kiểm tra theo thứ tự: thuộc ván → đang ACTIVE → đúng lượt → nước hợp lệ. Mọi dữ liệu do client gửi đều không được tin. */
   playMove(userId: number, input: { from: string; to: string; promotion?: Promotion }, now = Date.now()): MoveOutcome {
-    const color = this.activeColorOf(userId);
+    return this.applyMove(this.activeColorOf(userId), input, now);
+  }
+
+  /** Nước đi của máy: đi qua đúng các bước kiểm tra như người (đúng lượt, nước hợp lệ). */
+  playBotMove(input: { from: string; to: string; promotion?: Promotion }, now = Date.now()): MoveOutcome {
+    if (!this.bot) throw new GameError('NOT_YOUR_GAME', 'Ván này không có máy');
+    if (this.status !== 'ACTIVE') throw new GameError('GAME_NOT_ACTIVE', 'Ván chưa bắt đầu hoặc đã kết thúc');
+    return this.applyMove(this.bot.color, input, now);
+  }
+
+  private applyMove(color: Color, input: { from: string; to: string; promotion?: Promotion }, now: number): MoveOutcome {
     if (this.chess.turn() !== (color === 'white' ? 'w' : 'b')) throw new GameError('NOT_YOUR_TURN', 'Chưa đến lượt bạn');
 
     const candidates = this.chess.moves({ square: input.from as Square, verbose: true }).filter((m) => m.to === input.to);
@@ -242,6 +256,21 @@ export class GameSession {
     return this.end!;
   }
 
+  /** Máy luôn từ chối lời xin hòa của người; trả về màu của máy. */
+  botDeclineDraw(): Color {
+    if (!this.bot || this.drawOfferBy !== other(this.bot.color)) throw new GameError('NO_DRAW_OFFER', 'Không có lời xin hòa nào để máy trả lời');
+    this.drawOfferBy = null;
+    return this.bot.color;
+  }
+
+  /** Hủy ván (lỗi engine): không có kết quả, không ảnh hưởng thắng/hòa/thua. */
+  abort(now = Date.now()): void {
+    this.status = 'ABORTED';
+    this.turnStartedAt = null;
+    this.endedAt = now;
+    this.drawOfferBy = null;
+  }
+
   /** Từ chối hòa; trả về màu của bên từ chối. */
   declineDraw(userId: number): Color {
     const color = this.assertOpponentOffered(userId);
@@ -254,7 +283,8 @@ export class GameSession {
     return {
       gameId: this.gameId,
       roomCode: this.status === 'WAITING' ? this.code : null, // chỉ để chủ phòng khôi phục khung "đang chờ"
-      mode: 'PVP' as const,
+      mode: this.bot ? ('PVE' as const) : ('PVP' as const),
+      engine: this.bot ? { color: this.bot.color, level: this.bot.level, name: engineName(this.bot.level) } : null,
       status: this.status,
       color,
       fen: this.fen,
@@ -278,8 +308,8 @@ export class GameSession {
     const headers: Record<string, string> = {
       Event: 'Chess Online',
       Date: new Date(this.startedAt ?? this.createdAt).toISOString().slice(0, 10).replace(/-/g, '.'),
-      White: this.players.white?.username ?? '?',
-      Black: this.players.black?.username ?? '?',
+      White: this.players.white?.username ?? (this.bot?.color === 'white' ? engineName(this.bot.level) : '?'),
+      Black: this.players.black?.username ?? (this.bot?.color === 'black' ? engineName(this.bot.level) : '?'),
       Result: this.end?.result ?? '*',
       TimeControl: `${this.baseMs / 1000}+${this.incMs / 1000}`,
       ...(this.end && { Termination: this.end.reason }),
@@ -370,9 +400,11 @@ export class GameSession {
    * Dựng lại ván ACTIVE từ dữ liệu CSDL khi server khởi động lại. Đồng hồ giữ nguyên giá trị đã lưu và bên đang đi
    * được tính lại từ `now` (thời gian server tắt không bị trừ vào ai).
    */
-  static resume(d: { gameId: number; code: string; timeControl: TimeControl; rated: boolean; white: Player; black: Player; ucis: string[]; time: Clocks; startedAt: number | null }, now = Date.now()): GameSession {
-    const s = new GameSession({ gameId: d.gameId, code: d.code, timeControl: d.timeControl, rated: d.rated, creator: d.white, creatorColor: 'white' });
-    s.players.black = d.black;
+  static resume(d: { gameId: number; code: string; timeControl: TimeControl; rated: boolean; white: Player | null; black: Player | null; bot?: { color: Color; level: EngineLevel }; ucis: string[]; time: Clocks; startedAt: number | null }, now = Date.now()): GameSession {
+    const human = d.white ?? d.black!;
+    const s = new GameSession({ gameId: d.gameId, code: d.code, timeControl: d.timeControl, rated: d.rated, creator: human, creatorColor: d.white ? 'white' : 'black' });
+    if (d.white && d.black) s.players.black = d.black;
+    s.bot = d.bot ?? null;
     for (const uci of d.ucis) {
       const m = s.chess.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
       s.moves.push({ ply: s.moves.length + 1, san: m.san, uci, fen: s.chess.fen() });
@@ -380,6 +412,16 @@ export class GameSession {
     s.time = { ...d.time };
     s.status = 'ACTIVE';
     s.startedAt = d.startedAt ?? now;
+    s.turnStartedAt = now;
+    return s;
+  }
+
+  /** Ván người với máy: ACTIVE ngay, đồng hồ bên đi trước (trắng) chạy từ `now`. */
+  static vsEngine(d: { gameId: number; timeControl: TimeControl; human: Player; humanColor: Color; level: EngineLevel }, now = Date.now()): GameSession {
+    const s = new GameSession({ gameId: d.gameId, code: '', timeControl: d.timeControl, rated: false, creator: d.human, creatorColor: d.humanColor });
+    s.bot = { color: other(d.humanColor), level: d.level };
+    s.status = 'ACTIVE';
+    s.startedAt = now;
     s.turnStartedAt = now;
     return s;
   }

@@ -1,4 +1,4 @@
-import { Loader2, SearchX } from 'lucide-react';
+import { Cpu, Loader2, SearchX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Badge } from '../../components/ui/Badge';
@@ -66,17 +66,20 @@ function OpponentOfflineNotice({ presence }: { presence: Presence }) {
   );
 }
 
-function PlayerBar({ player, color, active, ms, online }: { player: PublicPlayer | null; color: Color; active: boolean; ms: number | null; online?: boolean }) {
+function PlayerBar({ player, color, active, ms, online, engineName }: { player: PublicPlayer | null; color: Color; active: boolean; ms: number | null; online?: boolean; engineName?: string }) {
   const low = ms !== null && ms < LOW_TIME_MS;
   const clockStyle = low ? 'bg-red-600 text-white' : active ? 'bg-moss text-white' : 'bg-stone-100 text-stone-700';
   return (
     <div className={`flex items-center justify-between rounded-lg border px-3 py-1.5 ${active ? 'border-moss bg-moss/5' : 'border-stone-200 bg-paper'}`}>
       <div className="flex min-w-0 items-center gap-3">
         <span className={`h-4 w-4 shrink-0 rounded-full border border-stone-400 ${color === 'white' ? 'bg-[#f7f4ea]' : 'bg-[#2f3531]'}`} />
-        <span className="truncate font-semibold text-stone-900">{player?.username ?? '—'}</span>
-        <span className="text-sm text-stone-500">
-          {vi.layout.elo} {player?.elo ?? '—'}
-        </span>
+        {engineName && <Cpu size={18} className="shrink-0 text-stone-600" aria-label={vi.game.engineBadge} />}
+        <span className="truncate font-semibold text-stone-900">{engineName ?? player?.username ?? '—'}</span>
+        {!engineName && (
+          <span className="text-sm text-stone-500">
+            {vi.layout.elo} {player?.elo ?? '—'}
+          </span>
+        )}
         {online !== undefined && (
           <span className="flex shrink-0 items-center gap-1 text-xs text-stone-500">
             <span className={`h-2 w-2 rounded-full ${online ? 'bg-green-500' : 'bg-stone-400'}`} />
@@ -97,7 +100,7 @@ function PlayerBar({ player, color, active, ms, online }: { player: PublicPlayer
 function GameScreen({ gameId }: { gameId: number }) {
   const t = vi.game;
   const navigate = useNavigate();
-  const { view, missing, say, pending, error, myTurn, submitMove, resign, offerDraw, acceptDraw, declineDraw } = useGame(gameId);
+  const { view, aborted, missing, say, pending, error, myTurn, submitMove, resign, offerDraw, acceptDraw, declineDraw } = useGame(gameId);
   const { status: socketStatus } = useSocket();
   const connected = socketStatus === 'connected';
   const clocks = useClock(view?.clock ?? null);
@@ -126,6 +129,8 @@ function GameScreen({ gameId }: { gameId: number }) {
   const opp: Color = me === 'white' ? 'black' : 'white';
   const turnColor: Color = view.turn === 'w' ? 'white' : 'black';
   const playing = !view.over;
+  const engine = view.start.engine ?? null; // ván đấu máy
+  const engineThinking = !!engine && playing && turnColor === engine.color;
   const drawFromOpp = view.draw === opp;
   const drawFromMe = view.draw === me;
 
@@ -145,7 +150,14 @@ function GameScreen({ gameId }: { gameId: number }) {
               {t.reconnecting}
             </div>
           )}
-          <PlayerBar player={view.start.players[opp]} color={opp} active={playing && turnColor === opp} ms={clocks?.[opp] ?? null} online={view.presence.online} />
+          <PlayerBar
+            player={view.start.players[opp]}
+            color={opp}
+            active={playing && turnColor === opp}
+            ms={clocks?.[opp] ?? null}
+            online={engine ? undefined : view.presence.online}
+            engineName={engine?.name}
+          />
           <GameBoard fen={pending?.fen ?? view.fen} color={me} canMove={myTurn && playing && connected} lastMove={lastMove} onMove={submitMove} />
           <PlayerBar player={view.start.players[me]} color={me} active={playing && turnColor === me} ms={clocks?.[me] ?? null} />
         </div>
@@ -153,21 +165,21 @@ function GameScreen({ gameId }: { gameId: number }) {
         <Card className="h-fit flex-1">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="font-serif text-xl font-medium text-stone-900">{t.moves}</h2>
-            <Badge tone={view.over ? 'gray' : myTurn ? 'green' : 'amber'}>{view.over ? t.finished : myTurn ? t.yourTurn : t.opponentTurn}</Badge>
+            <Badge tone={view.over ? 'gray' : myTurn ? 'green' : 'amber'}>{view.over ? t.finished : myTurn ? t.yourTurn : engineThinking ? t.engineThinking : t.opponentTurn}</Badge>
           </div>
-          {playing && !view.presence.online && (
+          {playing && !engine && !view.presence.online && (
             <div className="mb-3">
               <OpponentOfflineNotice presence={view.presence} />
             </div>
           )}
           <MoveList moves={view.moves} />
-          <ChatBox messages={view.chat} myId={view.start.players[me]?.id ?? 0} onSend={say} />
+          {!engine && <ChatBox messages={view.chat} myId={view.start.players[me]?.id ?? 0} onSend={say} />}
 
           {view.over ? (
             <div className="mt-3 rounded-lg bg-stone-100 px-4 py-3">
               <p className="font-semibold text-stone-900">{resultTexts(view.over, me).title}</p>
               <p className="text-sm text-stone-600">{resultTexts(view.over, me).reason}</p>
-              <EloLine over={view.over} me={me} rated={view.start.rated} className="mt-1 text-sm" />
+              <EloLine over={view.over} me={me} rated={view.start.rated} vsEngine={!!engine} className="mt-1 text-sm" />
               <Button className="mt-3 w-full" onClick={() => navigate(MATCHMAKING)}>
                 {t.backToMatchmaking}
               </Button>
@@ -208,6 +220,15 @@ function GameScreen({ gameId }: { gameId: number }) {
         </Card>
       </div>
 
+      {aborted && (
+        <Modal title={t.aborted.title} onClose={() => navigate(MATCHMAKING)}>
+          <p className="text-stone-600">{aborted}</p>
+          <Button className="mt-6 w-full" onClick={() => navigate(MATCHMAKING)}>
+            {t.aborted.back}
+          </Button>
+        </Modal>
+      )}
+
       {confirmResign && playing && (
         <Modal title={t.resignConfirm.title} onClose={() => setConfirmResign(false)}>
           <p className="text-stone-600">{t.resignConfirm.desc}</p>
@@ -228,7 +249,7 @@ function GameScreen({ gameId }: { gameId: number }) {
         </Modal>
       )}
 
-      {view.over && !dialogClosed && <GameOverDialog gameId={gameId} over={view.over} me={me} rated={view.start.rated} onBack={() => navigate(MATCHMAKING)} onClose={() => setDialogClosed(true)} />}
+      {view.over && !dialogClosed && <GameOverDialog gameId={gameId} over={view.over} me={me} rated={view.start.rated} vsEngine={!!engine} onBack={() => navigate(MATCHMAKING)} onClose={() => setDialogClosed(true)} />}
     </>
   );
 }

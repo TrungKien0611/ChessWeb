@@ -2,11 +2,14 @@ import { randomInt } from 'crypto';
 import type { Server, Socket } from 'socket.io';
 import { env } from '../config/env';
 import { gameRoom, userRoom } from '../realtime/rooms';
+import { stockfish, EngineError } from '../engine/stockfish';
+import { BOT_DELAY_MS, ENGINE_LEVELS, levelFromDb } from './engineLevels';
+import type { EngineLevel } from './engineLevels';
 import { GameError } from './errors';
 import { gameManager } from './GameManager';
 import { GameSession } from './GameSession';
 import type { ChatMessage, Color, GameEnd, MoveOutcome, Player, Promotion, TimeControl } from './GameSession';
-import { abortGame, abortWaitingGame, insertWaitingGame, loadActiveGames, markStarted, saveEnd, saveMove } from './persist';
+import { abortGame, abortWaitingGame, insertEngineGame, insertWaitingGame, loadActiveGames, markStarted, saveEnd, saveMove } from './persist';
 import { TIME_CONTROL_KEYS } from './timeControls';
 
 const TIMER_RETRY_MS = 1000;
@@ -20,6 +23,7 @@ const cleanChatText = (t: string): string =>
     .replace(/[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, '')
     .trim();
 const other = (c: Color): Color => (c === 'white' ? 'black' : 'white');
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const offlineKey = (gameId: number, color: Color) => `${gameId}:${color}`;
 
 /**
@@ -109,6 +113,95 @@ export class GameService {
     }
   }
 
+  // ---- Đấu máy ----
+
+  private readonly botBusy = new Set<number>(); // ván đang có một lượt nghĩ của máy
+
+  /** pve:start: ván người với máy, ACTIVE ngay (không phòng chờ), phát game:start cho người chơi. */
+  async startVsEngine(player: Player, opts: { level: EngineLevel; color: Color | 'random'; timeControl: TimeControl }): Promise<GameSession> {
+    gameManager.assertFree(player.userId);
+    try {
+      await stockfish.init(); // báo lỗi sớm nếu chưa cấu hình hoặc không chạy được Stockfish
+    } catch (err) {
+      console.error('[pve] Stockfish không sẵn sàng:', err);
+      throw new GameError('ENGINE_UNAVAILABLE', 'Máy chưa sẵn sàng, hãy thử lại sau');
+    }
+    const humanColor: Color = opts.color === 'random' ? (randomInt(2) === 0 ? 'white' : 'black') : opts.color;
+    const { id } = await insertEngineGame({ timeControl: opts.timeControl, level: opts.level, humanId: player.userId, humanColor });
+    const s = GameSession.vsEngine({ gameId: id, timeControl: opts.timeControl, human: player, humanColor, level: opts.level });
+    try {
+      gameManager.register(s);
+    } catch (err) {
+      await abortGame(id);
+      throw err;
+    }
+    await this.io.in(userRoom(player.userId)).socketsJoin(gameRoom(id));
+    this.io.to(userRoom(player.userId)).emit('game:start', this.stateFor(s, humanColor));
+    this.arm(s);
+    this.scheduleBot(s); // người cầm đen thì máy đi ngay
+    return s;
+  }
+
+  /** Nếu đang đến lượt máy và chưa có lượt nghĩ nào thì bắt đầu một lượt. Gọi nhiều lần không sao. */
+  private scheduleBot(s: GameSession): void {
+    if (!s.bot || s.status !== 'ACTIVE' || s.turnColor !== s.bot.color || this.botBusy.has(s.gameId)) return;
+    this.botBusy.add(s.gameId);
+    this.botTurn(s)
+      .catch((err) => console.error(`[game ${s.gameId}] lỗi không mong đợi ở lượt của máy:`, err))
+      .finally(() => this.botBusy.delete(s.gameId));
+  }
+
+  /** Nghĩ (tối đa movetime của mức độ) + độ trễ ngẫu nhiên, rồi đi nước đó qua hàng đợi của ván. Lỗi engine: thử lại 1 lần, vẫn lỗi thì hủy ván. */
+  private async botTurn(s: GameSession): Promise<void> {
+    const bot = s.bot!;
+    const cfg = ENGINE_LEVELS[bot.level];
+    const plyBefore = s.moves.length;
+    const fen = s.fen;
+    // Không nghĩ quá 1/4 thời gian còn lại của máy, để máy không bao giờ hết giờ vì suy nghĩ
+    const movetimeMs = Math.max(50, Math.min(cfg.movetimeMs, Math.floor(s.remaining(bot.color, Date.now()) / 4)));
+    const delayMs = Math.min(randomInt(BOT_DELAY_MS[0], BOT_DELAY_MS[1] + 1), Math.floor(s.remaining(bot.color, Date.now()) / 4));
+    let uci: string | null = null;
+    let failure: unknown;
+    for (let attempt = 0; attempt < 2 && !uci; attempt++) {
+      try {
+        const [res] = await Promise.all([stockfish.bestMove(fen, { movetimeMs, skillLevel: randomInt(cfg.skill[0], cfg.skill[1] + 1) }), sleep(attempt === 0 ? delayMs : 0)]);
+        uci = res.bestmove;
+        if (!uci) failure = new EngineError('BAD_INPUT', 'Stockfish không trả về nước đi');
+      } catch (err) {
+        failure = err;
+        console.error(`[game ${s.gameId}] Stockfish lỗi (lần ${attempt + 1}/2):`, err instanceof Error ? err.message : err);
+      }
+    }
+    try {
+      await this.run(s.gameId, async () => {
+        if (s.status !== 'ACTIVE' || s.turnColor !== bot.color || s.moves.length !== plyBefore) return; // ván đã đổi trong lúc máy nghĩ (đầu hàng, hết giờ...)
+        if (!uci) return this.abortEngineGame(s, failure);
+        if (s.isFlagged(Date.now())) return this.finishWith(s, (t) => s.timeout(t));
+        const move = { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] as Promotion | undefined };
+        try {
+          await this.commit(s, (t) => s.playBotMove(move, t), Date.now());
+        } catch (err) {
+          if (err instanceof GameError && err.code === 'ILLEGAL_MOVE') return this.abortEngineGame(s, err); // engine trả nước không hợp lệ
+          throw err;
+        }
+      });
+    } catch (err) {
+      console.error(`[game ${s.gameId}] không ghi được nước của máy, thử lại sau:`, err);
+      setTimeout(() => this.scheduleBot(s), TIMER_RETRY_MS);
+    }
+  }
+
+  /** Engine hỏng: hủy ván (ABORTED, không kết quả, không đổi Elo/thắng/thua) và báo client. */
+  private async abortEngineGame(s: GameSession, cause: unknown): Promise<void> {
+    console.error(`[game ${s.gameId}] hủy ván đấu máy vì lỗi engine:`, cause instanceof Error ? cause.message : cause);
+    await abortGame(s.gameId);
+    s.abort();
+    this.clearTimer(s.gameId);
+    for (const c of ['white', 'black'] as const) this.clearOffline(s.gameId, c);
+    this.io.to(gameRoom(s.gameId)).emit('game:aborted', { gameId: s.gameId, code: 'ENGINE_ERROR', message: 'Stockfish gặp lỗi nên ván đã bị hủy. Ván này không ảnh hưởng thắng/thua.', serverTime: Date.now() });
+    gameManager.scheduleCleanup(s);
+  }
+
   // ---- Chat ----
 
   private readonly chatTimes = new Map<number, number[]>(); // userId -> giờ các tin gần đây
@@ -117,6 +210,7 @@ export class GameService {
   sendChat(userId: number, gameId: number, rawText: string): ChatMessage {
     const s = this.session(gameId);
     if (!s.colorOf(userId)) throw new GameError('NOT_YOUR_GAME', 'Bạn không thuộc ván này');
+    if (s.bot) throw new GameError('CHAT_DISABLED', 'Không thể trò chuyện trong ván đấu máy');
     if (s.status === 'WAITING') throw new GameError('GAME_NOT_ACTIVE', 'Ván chưa bắt đầu');
 
     const now = Date.now();
@@ -154,33 +248,42 @@ export class GameService {
         await this.finishWith(s, (t) => s.timeout(t));
         throw new GameError('GAME_NOT_ACTIVE', 'Bạn đã hết giờ, ván đã kết thúc');
       }
-      const snap = s.snapshot();
-      const hadOffer = s.drawOfferBy !== null;
-      const out = s.playMove(userId, input, now);
-      try {
-        s.eloChange = await saveMove(s, out);
-      } catch (err) {
-        s.restore(snap);
-        throw err;
-      }
-      this.io.to(gameRoom(gameId)).emit('game:move_ok', {
-        gameId,
-        ply: out.move.ply,
-        san: out.move.san,
-        uci: out.move.uci,
-        fen: out.move.fen,
-        turn: out.turn,
-        clocks: out.clocks,
-        isCheck: out.isCheck,
-        isGameOver: out.isGameOver,
-        ...(out.gameOverReason && { gameOverReason: out.gameOverReason }),
-        serverTime: now,
-      });
-      if (hadOffer) this.io.to(gameRoom(gameId)).emit('game:draw_cancelled', { gameId });
-      if (out.end) this.afterEnd(s);
-      else this.arm(s);
-      return out;
+      return this.commit(s, (t) => s.playMove(userId, input, t), now);
     });
+  }
+
+  /** Áp một nước đi (của người hoặc của máy), ghi CSDL rồi phát game:move_ok; kết thúc ván hoặc đặt hẹn giờ/lượt máy kế tiếp. */
+  private async commit(s: GameSession, play: (now: number) => MoveOutcome, now: number): Promise<MoveOutcome> {
+    const gameId = s.gameId;
+    const snap = s.snapshot();
+    const hadOffer = s.drawOfferBy !== null;
+    const out = play(now);
+    try {
+      s.eloChange = await saveMove(s, out);
+    } catch (err) {
+      s.restore(snap);
+      throw err;
+    }
+    this.io.to(gameRoom(gameId)).emit('game:move_ok', {
+      gameId,
+      ply: out.move.ply,
+      san: out.move.san,
+      uci: out.move.uci,
+      fen: out.move.fen,
+      turn: out.turn,
+      clocks: out.clocks,
+      isCheck: out.isCheck,
+      isGameOver: out.isGameOver,
+      ...(out.gameOverReason && { gameOverReason: out.gameOverReason }),
+      serverTime: now,
+    });
+    if (hadOffer) this.io.to(gameRoom(gameId)).emit('game:draw_cancelled', { gameId });
+    if (out.end) this.afterEnd(s);
+    else {
+      this.arm(s);
+      this.scheduleBot(s);
+    }
+    return out;
   }
 
   resign(userId: number, gameId: number): Promise<void> {
@@ -193,6 +296,7 @@ export class GameService {
     return this.run(gameId, async () => {
       const by = s.offerDraw(userId);
       this.io.to(gameRoom(gameId)).emit('game:draw_offered', { gameId, by });
+      if (s.bot) this.io.to(gameRoom(gameId)).emit('game:draw_declined', { gameId, by: s.botDeclineDraw() }); // máy luôn từ chối
     });
   }
 
@@ -261,6 +365,7 @@ export class GameService {
     const s = gameId === undefined ? gameManager.findActiveByUser(userId) : gameManager.getById(gameId);
     if (!s) throw new GameError('NOT_FOUND', 'Không tìm thấy ván');
     if (!s.colorOf(userId)) throw new GameError('NOT_YOUR_GAME', 'Bạn không thuộc ván này');
+    if (s.status === 'ABORTED') throw new GameError('NOT_FOUND', 'Ván đã bị hủy');
     return this.run(s.gameId, async () => this.enter(socket, s, userId));
   }
 
@@ -273,14 +378,16 @@ export class GameService {
         const black = row.users_games_black_idTousers;
         const key = `${row.base_time_ms / 60_000}+${row.increment_ms / 1000}`;
         const timeControl = TIME_CONTROL_KEYS.find((k) => k === key);
-        if (!white || !black || !timeControl) throw new Error('thiếu người chơi hoặc bộ thời gian không hợp lệ');
+        const vsEngine = row.mode === 'PVE' && !!row.engine_level;
+        if (!timeControl || (vsEngine ? !white === !black : !white || !black)) throw new Error('thiếu người chơi hoặc bộ thời gian không hợp lệ');
         const s = GameSession.resume({
           gameId: row.id,
           code: row.room_code ?? '------',
           timeControl,
           rated: row.is_rated,
-          white: { userId: white.id, username: white.username, elo: white.elo },
-          black: { userId: black.id, username: black.username, elo: black.elo },
+          white: white && { userId: white.id, username: white.username, elo: white.elo },
+          black: black && { userId: black.id, username: black.username, elo: black.elo },
+          ...(vsEngine && { bot: { color: white ? ('black' as const) : ('white' as const), level: levelFromDb(row.engine_level!) } }),
           ucis: row.moves.map((m) => m.uci),
           time: { white: row.white_time_ms, black: row.black_time_ms },
           startedAt: row.started_at?.getTime() ?? null,
@@ -288,9 +395,11 @@ export class GameService {
         if (s.fen !== row.fen) throw new Error('thế cờ dựng lại không khớp CSDL');
         gameManager.register(s);
         for (const c of ['white', 'black'] as const) {
+          if (s.bot?.color === c) continue; // máy luôn online
           this.offline.set(offlineKey(s.gameId, c), { since: Date.now(), timer: setTimeout(() => this.onAbandon(s, c), env.ABANDON_TIMEOUT_MS) });
         }
         this.arm(s);
+        this.scheduleBot(s); // đang đến lượt máy thì máy đi tiếp
         count++;
       } catch (err) {
         console.error(`[game ${row.id}] không khôi phục được, đóng ván:`, err);
@@ -312,6 +421,7 @@ export class GameService {
     const state = this.stateFor(s, color);
     socket.emit('game:state', state);
     if (s.status === 'FINISHED') socket.emit('game:over', this.overPayload(s));
+    this.scheduleBot(s); // đang đến lượt máy mà chưa có lượt nghĩ nào thì cho máy đi tiếp
     return state;
   }
 

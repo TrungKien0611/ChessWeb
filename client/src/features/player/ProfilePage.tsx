@@ -17,13 +17,14 @@ import { useAuth } from '../../hooks/useAuth';
 import { vi } from '../../i18n/vi';
 import { EloChart } from './EloChart';
 import { formatDate } from './HistoryPage';
+import { OpponentCell } from './OpponentCell';
 import { ResultBadge } from './resultBadge';
 import { Award, Gamepad2, Percent, TrendingUp } from 'lucide-react';
 
 const t = vi.profile;
 
 const columns: Column<GameListItem>[] = [
-  { key: 'opponent', header: vi.history.columns.opponent, render: (g) => g.opponent?.username ?? '—' },
+  { key: 'opponent', header: vi.history.columns.opponent, render: (g) => <OpponentCell game={g} /> },
   { key: 'result', header: vi.history.columns.result, render: (g) => (g.outcome ? <ResultBadge result={g.outcome} /> : '—') },
   { key: 'reason', header: vi.history.columns.reason, render: (g) => (g.reason ? (vi.common.endReasons[g.reason as keyof typeof vi.common.endReasons] ?? g.reason) : '—') },
   { key: 'time', header: vi.history.columns.time, render: (g) => g.timeControl },

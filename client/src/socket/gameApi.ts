@@ -10,7 +10,9 @@ import type {
   GameMoveOk,
   GameMovePayload,
   GameMoveRejected,
+  GameAborted,
   GameRejoinPayload,
+  PveStartPayload,
   GameState,
   OpponentPresence,
   QueueJoinPayload,
@@ -50,6 +52,9 @@ export const createRoom = (socket: Socket | null, payload: RoomCreatePayload) =>
 
 export const joinRoom = (socket: Socket | null, payload: RoomJoinPayload) => request<{ gameId: number }>(socket, 'room:join', payload);
 
+/** Bắt đầu ván đấu máy (ACTIVE ngay). Thành công thì server phát game:start. */
+export const startEngineGame = (socket: Socket | null, payload: PveStartPayload) => request<{ gameId: number }>(socket, 'pve:start', payload);
+
 export const sendMove = (socket: Socket | null, payload: GameMovePayload) => request<{ ply: number }>(socket, 'game:move', payload);
 
 export const resignGame = (socket: Socket | null, gameId: number) => request<void>(socket, 'game:resign', { gameId } satisfies GameIdPayload);
@@ -81,6 +86,7 @@ export const onGameOver = (socket: Socket, handler: (p: GameOverPayload) => void
 export const onDrawOffered = (socket: Socket, handler: (p: DrawOffered) => void) => listen(socket, 'game:draw_offered', handler);
 export const onDrawDeclined = (socket: Socket, handler: (p: DrawDeclined) => void) => listen(socket, 'game:draw_declined', handler);
 export const onDrawCancelled = (socket: Socket, handler: (p: DrawCancelled) => void) => listen(socket, 'game:draw_cancelled', handler);
+export const onGameAborted = (socket: Socket, handler: (p: GameAborted) => void) => listen(socket, 'game:aborted', handler);
 export const onGameState = (socket: Socket, handler: (p: GameState) => void) => listen(socket, 'game:state', handler);
 export const onOpponentPresence = (socket: Socket, handler: (p: OpponentPresence) => void) => listen(socket, 'opponent:presence', handler);
 export const onQueueWaiting = (socket: Socket, handler: (p: QueueWaiting) => void) => listen(socket, 'queue:waiting', handler);
