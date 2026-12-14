@@ -12,6 +12,7 @@ import { registerGameHandlers } from './handlers/game.handler';
 import { handle, reply } from './handlers/handle';
 import { registerQueueHandlers } from './handlers/queue.handler';
 import { registerRoomHandlers } from './handlers/room.handler';
+import { realtime } from './context';
 import { userRoom } from './rooms';
 
 // Các sự kiện đã có handler thật; phần còn lại tạm trả NOT_IMPLEMENTED (sau khi kiểm tra payload)
@@ -21,6 +22,7 @@ export const initSocket = (httpServer: HttpServer) => {
   const io = new Server(httpServer, { cors: { origin: env.CLIENT_URL } });
   const service = new GameService(io);
   const queue = new MatchQueue(io, service);
+  Object.assign(realtime, { io, service, queue });
 
   // Xác thực JWT ngay lúc bắt tay: client gửi auth: { token }
   io.use(async (socket, next) => {

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { TOKEN_KEY } from '../api/client';
+import { ACCOUNT_LOCKED_EVENT, TOKEN_KEY } from '../api/client';
+import { vi } from '../i18n/vi';
 import { loginApi, meApi, registerApi } from '../api/auth';
 import type { User } from '../types';
 
@@ -11,12 +12,14 @@ interface AuthContextValue {
   register: (username: string, email: string, password: string) => Promise<void>;
   logout: () => void;
   refresh: () => Promise<void>; // tải lại thông tin người dùng (Elo mới sau ván)
+  notice: string; // thông báo ở trang đăng nhập (ví dụ: tài khoản bị khóa)
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(() => !!sessionStorage.getItem(TOKEN_KEY));
 
   useEffect(() => {
@@ -27,13 +30,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    const onLocked = () => {
+      sessionStorage.removeItem(TOKEN_KEY);
+      setUser(null);
+      setNotice(vi.auth.accountLocked);
+    };
+    window.addEventListener(ACCOUNT_LOCKED_EVENT, onLocked);
+    return () => window.removeEventListener(ACCOUNT_LOCKED_EVENT, onLocked);
+  }, []);
+
   const login = useCallback(async (login: string, password: string) => {
+    setNotice('');
     const res = await loginApi({ login, password });
     sessionStorage.setItem(TOKEN_KEY, res.token);
     setUser(res.user);
   }, []);
 
   const register = useCallback(async (username: string, email: string, password: string) => {
+    setNotice('');
     const res = await registerApi({ username, email, password });
     sessionStorage.setItem(TOKEN_KEY, res.token);
     setUser(res.user);
@@ -53,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, register, logout, refresh }), [user, loading, login, register, logout, refresh]);
+  const value = useMemo(() => ({ user, loading, login, register, logout, refresh, notice }), [user, loading, login, register, logout, refresh, notice]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

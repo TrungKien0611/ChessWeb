@@ -202,6 +202,45 @@ export class GameService {
     gameManager.scheduleCleanup(s);
   }
 
+  // ---- Quản trị ----
+
+  /** Khóa tài khoản: bỏ ván đang chơi (đối thủ thắng, lý do 'abandoned') hoặc hủy phòng đang chờ. */
+  async forfeitForAdmin(userId: number): Promise<void> {
+    const s = gameManager.findActiveByUser(userId);
+    if (!s) return;
+    if (s.status === 'WAITING') {
+      await this.cancelWaiting(userId);
+      return;
+    }
+    const color = s.colorOf(userId)!;
+    await this.run(s.gameId, async () => {
+      if (s.status !== 'ACTIVE') return;
+      await this.finishWith(s, (now) => s.abandon(color, now));
+    });
+  }
+
+  /**
+   * Admin hủy ván ACTIVE/WAITING: dừng đồng hồ, không đổi Elo, phát game:over reason 'cancelled', xóa khỏi bộ nhớ.
+   * Trả về false nếu ván không có trong bộ nhớ (chỉ cần hủy trong CSDL).
+   */
+  async cancelByAdmin(gameId: number): Promise<boolean> {
+    const s = gameManager.getById(gameId);
+    if (!s || (s.status !== 'ACTIVE' && s.status !== 'WAITING')) return false;
+    await this.run(gameId, async () => {
+      if (s.status !== 'ACTIVE' && s.status !== 'WAITING') return;
+      await abortGame(gameId);
+      s.abort();
+      this.clearTimer(gameId);
+      for (const c of ['white', 'black'] as const) this.clearOffline(gameId, c);
+      this.clearWaitTimer(s.creatorId);
+      const payload = { gameId, result: null, reason: 'cancelled', winner: null, clocks: s.clocks(Date.now()), elo: null, serverTime: Date.now() };
+      this.io.to(gameRoom(gameId)).emit('game:over', payload);
+      this.io.to(userRoom(s.creatorId)).emit('game:over', payload); // phòng chờ: chủ phòng có thể chưa ở trong room của ván
+      gameManager.remove(s);
+    });
+    return true;
+  }
+
   // ---- Chat ----
 
   private readonly chatTimes = new Map<number, number[]>(); // userId -> giờ các tin gần đây

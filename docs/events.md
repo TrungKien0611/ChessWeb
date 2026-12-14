@@ -119,8 +119,8 @@ Sự kiện của ván gửi vào room `game:<id>` (cả hai người, mọi tab
 Giá trị:
 - `turn`: `"w"` hoặc `"b"` (lượt của **bên kế tiếp**). `clocks`: `{ white, black }`, thời gian còn lại tại `serverTime`.
 - `gameOverReason` (trong `game:move_ok`, chỉ khi ván kết thúc ngay sau nước này): `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`.
-- `game:over.result`: `"1-0"` (trắng thắng), `"0-1"` (đen thắng) hoặc `"1/2-1/2"` (hòa).
-- `game:over.reason`: `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`, `timeout`, `resign`, `agreement`, `abandoned`.
+- `game:over.result`: `null` khi `reason = "cancelled"`; ngược lại `"1-0"` (trắng thắng), `"0-1"` (đen thắng) hoặc `"1/2-1/2"` (hòa).
+- `game:over.reason`: `checkmate`, `stalemate`, `insufficient_material`, `threefold`, `fifty_move`, `timeout`, `resign`, `agreement`, `abandoned`, `cancelled` (admin hủy ván: `result` và `winner` là `null`, `elo` là `null`, không đổi Elo).
 - `game:over.winner`: `"white"`, `"black"` hoặc `null` (hòa).
 - `game:over.elo`: `null` với ván không xếp hạng; ván xếp hạng là `{ white: { before, after, delta }, black: { before, after, delta } }` (`delta = after - before`). Elo đã được lưu cùng transaction với kết quả ván trước khi phát sự kiện. `game:state` của ván đã kết thúc cũng có trường `elo` cùng dạng (các trạng thái khác là `null`).
 - `by`: `"white"` hoặc `"black"`.
@@ -278,3 +278,8 @@ Dùng lại `engine/stockfish.ts` (một tiến trình Stockfish dùng chung, c�
 **Lỗi Stockfish:** lỗi engine thì thử lại 1 lần (engine tự khởi động lại khi tiến trình chết). Vẫn lỗi (hoặc engine trả nước không hợp lệ) thì ván chuyển sang `ABORTED` (`ended_at`, không có kết quả, không đổi Elo, thắng/thua) và server phát `game:aborted`. Server không bị sập.
 
 **Kết quả và thống kê:** ván máy không xếp hạng: không đổi Elo, không ghi `rating_history`, không đổi `users.wins/draws/losses` (nên không vào bảng xếp hạng). Ván máy **có** được đếm vào số ván/thắng/hòa/thua của Dashboard và Hồ sơ (các số này đếm mọi ván đã kết thúc). Trong lịch sử và xem lại ván, đối thủ là `{ id: null, username: "Stockfish (Dễ)", elo: null, isBot: true }` (xem `docs/api.md`).
+
+## 13. Tác động của quản trị viên
+
+- **Hủy ván** (`POST /api/admin/games/:id/cancel`): server dừng đồng hồ, phát `game:over { gameId, result: null, reason: "cancelled", winner: null, clocks, elo: null, serverTime }` tới room ván (và tới chủ phòng nếu phòng còn đang chờ), rồi xóa ván khỏi bộ nhớ. Không đổi Elo. Sau đó `game:move` và các lệnh khác của ván đó trả lỗi như ván không tồn tại; người chơi tạo/vào ván mới được ngay.
+- **Khóa tài khoản** (`POST /api/admin/users/:id/lock`): server ngắt mọi socket của người đó (client thấy `disconnect` với lý do `io server disconnect`, không tự kết nối lại), ván đang chơi kết thúc bằng `game:over` `reason: "abandoned"` (đối thủ thắng), phòng đang chờ bị hủy, bị loại khỏi hàng chờ. Kết nối lại bị từ chối ở bước bắt tay với `connect_error` `ACCOUNT_LOCKED`.

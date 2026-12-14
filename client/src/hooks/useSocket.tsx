@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Socket } from 'socket.io-client';
+import { meApi } from '../api/auth';
 import { vi } from '../i18n/vi';
 import { createSocket } from '../socket/socket';
 import { useAuth } from './useAuth';
@@ -42,12 +43,14 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       ping();
       timer = setInterval(ping, 5000);
     });
-    s.on('disconnect', () => {
+    s.on('disconnect', (reason) => {
       clearInterval(timer);
+      if (reason === 'io server disconnect') meApi().catch(() => {}); // bị server ngắt (ví dụ khóa tài khoản): request này sẽ nhận ACCOUNT_LOCKED và đăng xuất
       setLatency(null);
       setStatus(s.active ? 'reconnecting' : 'disconnected');
     });
     s.on('connect_error', (err) => {
+      if (err.message === 'ACCOUNT_LOCKED') meApi().catch(() => {});
       setError(vi.socketErrors[err.message] ?? vi.errors.network);
       setStatus(s.active ? 'reconnecting' : 'error');
     });

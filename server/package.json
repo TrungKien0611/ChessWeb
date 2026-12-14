@@ -16,7 +16,8 @@
     "test:history": "tsx scripts/test-history.ts",
     "db:sync": "prisma db pull && prisma generate",
     "test:elo": "tsx scripts/test-elo.ts",
-    "test:pve": "tsx scripts/test-pve.ts"
+    "test:pve": "tsx scripts/test-pve.ts",
+    "test:admin": "tsx scripts/test-admin.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

@@ -14,6 +14,18 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Tài khoản bị khóa giữa chừng: server trả ACCOUNT_LOCKED cho mọi request có token -> AuthProvider đăng xuất
+export const ACCOUNT_LOCKED_EVENT = 'auth:account-locked';
+api.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (axios.isAxiosError<ApiResponse<unknown>>(err) && err.response?.data?.error?.code === 'ACCOUNT_LOCKED' && err.config?.headers?.Authorization) {
+      window.dispatchEvent(new Event(ACCOUNT_LOCKED_EVENT));
+    }
+    return Promise.reject(err);
+  },
+);
+
 export const getErrorMessage = (err: unknown): string => {
   if (axios.isAxiosError<ApiResponse<unknown>>(err)) {
     if (err.response?.data?.error?.message) return err.response.data.error.message;

@@ -280,7 +280,53 @@ Cần đăng nhập. Query: `limit` (1–200, mặc định 50). Lỗi như `pro
 - Bảng `games` không có cột Elo trước/sau; số liệu này nằm ở `rating_history`.
 - Realtime: `game:over.elo` và `game:state.elo` xem `docs/events.md`.
 
-Middleware `requireRole('ADMIN')` trả `403 FORBIDDEN` (`Bạn không có quyền`) khi sai vai trò; đã có sẵn nhưng chưa gắn vào đường dẫn nào.
+Middleware `requireRole('ADMIN')` trả `403 FORBIDDEN` (`Bạn không có quyền`) khi sai vai trò; được gắn vào toàn bộ `/api/admin/*` (mục 2A).
+
+## 2A. Quản trị `/api/admin` ✅
+
+Mọi đường dẫn yêu cầu đăng nhập và `role = ADMIN` (`requireAuth` + `requireRole('ADMIN')`): không token → `401 UNAUTHORIZED`; người chơi → `403 FORBIDDEN`. Tham số sai (Zod) → `400 VALIDATION_ERROR`. Không bao giờ trả `password_hash`. Danh sách phân trang có dạng `{ items, page, limit, total, totalPages }` (`page` ≥ 1, `limit` 1-100, mặc định 1 và 20). Thời gian là ISO 8601; thống kê theo ngày tính theo múi giờ `Asia/Ho_Chi_Minh`.
+
+**Lỗi riêng của nhóm này**
+
+| HTTP | `code` | Khi nào |
+|---|---|---|
+| 400 | `CANNOT_TARGET_SELF` | Admin tự khóa / mở khóa chính mình |
+| 403 | `CANNOT_TARGET_ADMIN` | Khóa, mở khóa hoặc đặt lại mật khẩu một admin khác (admin được tự đặt lại mật khẩu của mình) |
+| 404 | `USER_NOT_FOUND` / `GAME_NOT_FOUND` | Không có người dùng / ván |
+| 409 | `ALREADY_LOCKED` / `NOT_LOCKED` | Khóa người đã bị khóa / mở khóa người không bị khóa |
+| 409 | `GAME_NOT_CANCELLABLE` | Hủy ván đã `FINISHED` hoặc `ABORTED` |
+
+### GET /api/admin/users
+
+Query: `page`, `limit`, `q` (tìm username hoặc email, không phân biệt hoa thường), `role` (`PLAYER`/`ADMIN`), `status` (`ACTIVE`/`LOCKED`). Sắp xếp theo `id` tăng dần. Mỗi mục: `{ id, username, email, role, elo, status, createdAt, gamesCount }` (`gamesCount` = số ván đã tham gia, cả hai màu).
+
+### POST /api/admin/users/:id/lock
+
+Body `{ "reason": "..." }` (bắt buộc, 1-200 ký tự). Đặt `status = LOCKED` rồi **ngay lập tức**: xử thua ván đang chơi (đối thủ thắng, `reason: "abandoned"`; ván xếp hạng tính Elo như thua bình thường, ván không xếp hạng/đấu máy không đổi Elo), hủy phòng đang chờ, rời hàng chờ ghép nhanh và ngắt mọi socket của người đó. Từ đó đăng nhập, token cũ (`requireAuth`) và bắt tay socket đều bị từ chối `403 ACCOUNT_LOCKED`. Phản hồi `200`: `{ "data": { "id", "status": "LOCKED" } }`.
+
+### POST /api/admin/users/:id/unlock
+
+Body `{ "reason"?: "..." }`. Đặt `status = ACTIVE`. Phản hồi `{ "data": { "id", "status": "ACTIVE" } }`.
+
+### POST /api/admin/users/:id/reset-password
+
+Không có body. Sinh mật khẩu tạm 12 ký tự ngẫu nhiên an toàn (có chữ thường, hoa, số, ký hiệu), lưu bản băm bcrypt. Phản hồi `{ "data": { "id", "tempPassword" } }`: mật khẩu **chỉ trả về đúng một lần này**, không ghi vào log hay audit log; mật khẩu cũ hết hiệu lực.
+
+### GET /api/admin/games
+
+Query: `page`, `limit`, `status` (`WAITING`/`ACTIVE`/`FINISHED`/`ABORTED`), `q` (mã ván hoặc tên người chơi). Mới nhất trước. Mỗi mục: `{ id, white, black, status, mode, timeControl, rated, startedAt, endedAt, createdAt, result, endReason }`; `white`/`black` là `{ id, username, isBot }` hoặc `null` (phòng chờ chưa có đối thủ); `mode` là `PVP` hoặc `PVE`; `result` là `1-0`/`0-1`/`1/2-1/2` hoặc `null`.
+
+### POST /api/admin/games/:id/cancel
+
+Body `{ "reason": "..." }` (bắt buộc, 1-200 ký tự). Chỉ ván `ACTIVE` hoặc `WAITING`: dừng đồng hồ, phát `game:over` với `reason: "cancelled"` cho hai bên (xem `docs/events.md`), **không đổi Elo**, ván chuyển `ABORTED` (`ended_at` có giá trị, `end_reason` để `NULL` vì ràng buộc CSDL không có giá trị `cancelled`; lý do nằm trong audit log) và bị xóa khỏi bộ nhớ ngay. Phản hồi `{ "data": { "id", "status": "ABORTED" } }`.
+
+### GET /api/admin/stats
+
+Phản hồi `{ totalUsers, onlineUsers, totalGames, activeGames, gamesToday, lockedUsers, newUsersByDay, gamesByDay }`. `onlineUsers` = số người có ít nhất một socket. `newUsersByDay` và `gamesByDay` là 14 ngày gần nhất (cũ → mới, ngày không có dữ liệu = 0): `[{ "day": "2026-12-14", "count": 3 }]`. `gamesToday` là ván tạo trong ngày hôm nay.
+
+### GET /api/admin/audit-logs
+
+Query: `page`, `limit`, `action` (`user.lock`, `user.unlock`, `user.reset_password`, `game.cancel`). Mới nhất trước. Mỗi mục: `{ id, action, admin: { id, username } | null, targetType: "user" | "game", targetId, targetName, reason, ip, createdAt }`. Mọi thao tác admin thành công đều được ghi. Bảng `audit_logs` chỉ có `user_id` (admin), `action`, `detail` (JSON), `created_at` nên đối tượng, lý do và IP được lưu trong `detail`: `{ targetType, targetId, targetName, reason, ip }`.
 
 ## 3. Chưa làm ⏳
 
@@ -292,16 +338,3 @@ Quyền: "Đăng nhập" = mọi người dùng đã đăng nhập; "Chủ ván/
 |---|---|---|---|
 | GET | `/api/games/:id/analysis` | Chủ ván/ADMIN | Kết quả phân tích sau ván (`PENDING`, `DONE`, `FAILED`) |
 | POST | `/api/games/:id/analysis` | Chủ ván/ADMIN | Yêu cầu phân tích lại ván |
-
-### Quản trị (ADMIN)
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/admin/users` | ADMIN | Danh sách người dùng, tìm kiếm, phân trang |
-| POST | `/api/admin/users/:id/lock` | ADMIN | Khóa tài khoản |
-| POST | `/api/admin/users/:id/unlock` | ADMIN | Mở khóa tài khoản |
-| POST | `/api/admin/users/:id/reset-password` | ADMIN | Đặt lại mật khẩu người dùng |
-| GET | `/api/admin/games` | ADMIN | Danh sách ván, lọc theo trạng thái |
-| POST | `/api/admin/games/:id/abort` | ADMIN | Hủy ván treo |
-| GET | `/api/admin/audit-logs` | ADMIN | Nhật ký hành động quản trị |
-| GET | `/api/admin/stats` | ADMIN | Thống kê: người dùng, ván đang chơi, ván hôm nay, ván đã phân tích |

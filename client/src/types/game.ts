@@ -13,7 +13,8 @@ export type GameOverReason =
   | 'timeout'
   | 'resign'
   | 'agreement'
-  | 'abandoned';
+  | 'abandoned'
+  | 'cancelled'; // admin hủy ván
 export type EngineLevel = 'easy' | 'medium' | 'hard';
 export interface EngineInfo {
   color: Color; // màu của máy
@@ -152,7 +153,7 @@ export interface GameMoveRejected {
 }
 export interface GameOverPayload {
   gameId: number;
-  result: GameResult;
+  result: GameResult | null; // null khi ván bị hủy
   reason: GameOverReason;
   winner: Color | null; // null = hòa
   clocks: Clocks | null;

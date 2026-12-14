@@ -43,6 +43,12 @@ class GameManager {
     return s;
   }
 
+  /** Xóa ngay khỏi bộ nhớ (admin hủy ván). */
+  remove(session: GameSession): void {
+    this.games.delete(session.gameId);
+    if (this.codes.get(session.code) === session) this.codes.delete(session.code);
+  }
+
   /** Xóa ván đã kết thúc khỏi bộ nhớ sau một lúc. */
   scheduleCleanup(session: GameSession): void {
     setTimeout(() => {

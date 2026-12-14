@@ -48,7 +48,7 @@ const GoogleIcon = () => (
 );
 
 export function AuthCard({ mode }: { mode: Mode }) {
-  const { login, register } = useAuth();
+  const { login, register, notice } = useAuth();
   const navigate = useNavigate();
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -154,7 +154,7 @@ export function AuthCard({ mode }: { mode: Mode }) {
           </div>
         )}
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+        {(error || notice) && <p className="text-sm text-red-600">{error || notice}</p>}
 
         <button type="submit" disabled={busy} className="h-12 w-full rounded-lg bg-moss font-semibold text-white transition hover:bg-moss/90 disabled:cursor-not-allowed disabled:opacity-60">
           {busy ? t.busy : isLogin ? t.submitLogin : t.submitRegister}

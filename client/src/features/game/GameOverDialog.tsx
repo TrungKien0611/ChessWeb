@@ -9,6 +9,7 @@ import type { GameOver } from './useGame';
 export function resultTexts(over: GameOver, me: Color) {
   const t = vi.game;
   const outcome = over.winner === null ? 'draw' : over.winner === me ? 'win' : 'lose';
+  if (over.reason === 'cancelled') return { outcome, title: t.cancelled.title, reason: t.cancelled.reason };
   const title = outcome === 'win' ? t.youWin : outcome === 'lose' ? t.youLose : t.draw;
   const special = outcome === 'win' ? t.over.reasonWin : outcome === 'lose' ? t.over.reasonLose : {};
   const reason = special[over.reason] ?? vi.common.endReasons[over.reason] ?? over.reason;
@@ -18,6 +19,7 @@ export function resultTexts(over: GameOver, me: Color) {
 /** Thay đổi Elo của mình ("1200 → 1216 (+16)"), hoặc "Ván không xếp hạng". */
 export function EloLine({ over, me, rated, vsEngine = false, className = '' }: { over: GameOver; me: Color; rated: boolean; vsEngine?: boolean; className?: string }) {
   const o = vi.game.over;
+  if (over.reason === 'cancelled') return null;
   if (vsEngine) return <p className={`text-stone-500 ${className}`}>{o.engineUnrated}</p>;
   if (!rated) return <p className={`text-stone-500 ${className}`}>{o.unrated}</p>;
   const mine = over.elo?.[me];
