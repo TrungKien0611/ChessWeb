@@ -54,7 +54,6 @@ export function AuthCard({ mode }: { mode: Mode }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const isLogin = mode === 'login';
@@ -143,12 +142,8 @@ export function AuthCard({ mode }: { mode: Mode }) {
         </Field>
 
         {isLogin && (
-          <div className="flex items-center justify-between text-sm">
-            <label className="flex cursor-pointer items-center gap-2 text-stone-900">
-              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="h-4 w-4 rounded border-stone-300 accent-moss" />
-              {t.remember}
-            </label>
-            <button type="button" className="font-semibold text-stone-900 hover:underline">
+          <div className="flex items-center justify-end text-sm">
+            <button type="button" disabled title={t.comingSoon} className="font-semibold text-stone-500 disabled:cursor-not-allowed">
               {t.forgot}
             </button>
           </div>
@@ -167,9 +162,9 @@ export function AuthCard({ mode }: { mode: Mode }) {
         <span className="h-px flex-1 bg-stone-200" />
       </div>
 
-      <button type="button" className="flex h-12 w-full items-center justify-center gap-3 rounded-lg border border-stone-300 bg-white font-semibold text-stone-900 hover:bg-stone-50">
+      <button type="button" disabled title={t.comingSoon} className="flex h-12 w-full cursor-not-allowed items-center justify-center gap-3 rounded-lg border border-stone-300 bg-white font-semibold text-stone-500 opacity-60">
         <GoogleIcon />
-        {t.google}
+        {t.google} ({t.comingSoon.toLowerCase()})
       </button>
 
       <p className="mt-6 text-center text-sm text-stone-700">

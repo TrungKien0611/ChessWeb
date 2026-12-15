@@ -12,6 +12,9 @@ node_modules/
 dist/
 build/
 
+# TypeScript
+*.tsbuildinfo
+
 # Logs
 *.log
 npm-debug.log*

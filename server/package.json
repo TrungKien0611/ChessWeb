@@ -21,7 +21,8 @@
     "test:analysis": "tsx scripts/test-analysis.ts",
     "test": "vitest run",
     "test:watch": "vitest",
-    "loadtest": "tsx ../tools/loadtest/loadtest.ts"
+    "loadtest": "tsx ../tools/loadtest/loadtest.ts",
+    "seed:demo": "tsx scripts/seed-demo.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

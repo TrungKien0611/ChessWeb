@@ -1,6 +1,6 @@
 # Đặc tả REST API
 
-Nguồn: `server/src/app.ts`, `server/src/modules/auth`, `server/src/modules/game`, `server/src/modules/user`, `server/src/modules/leaderboard`, `server/src/middlewares`. Cập nhật: 13/12/2026.
+Nguồn: `server/src/app.ts`, `server/src/modules/auth`, `server/src/modules/game`, `server/src/modules/user`, `server/src/modules/leaderboard`, `server/src/middlewares`. Cập nhật: 15/12/2026.
 Ký hiệu: ✅ đã làm · ⏳ chưa làm.
 Base URL: `http://localhost:4000/api`.
 
@@ -370,7 +370,7 @@ Phản hồi `{ totalUsers, onlineUsers, totalGames, activeGames, gamesToday, lo
 
 Query: `page`, `limit`, `action` (`user.lock`, `user.unlock`, `user.reset_password`, `game.cancel`). Mới nhất trước. Mỗi mục: `{ id, action, admin: { id, username } | null, targetType: "user" | "game", targetId, targetName, reason, ip, createdAt }`. Mọi thao tác admin thành công đều được ghi. Bảng `audit_logs` chỉ có `user_id` (admin), `action`, `detail` (JSON), `created_at` nên đối tượng, lý do và IP được lưu trong `detail`: `{ targetType, targetId, targetName, reason, ip }`.
 
-## 3. Chưa làm ⏳
+## 3. Chưa làm ⏳ (không còn mục nào)
 
 Quyền: "Đăng nhập" = mọi người dùng đã đăng nhập; "Chủ ván/ADMIN" = người chơi trong ván đó hoặc admin; "ADMIN" = chỉ quản trị viên.
 

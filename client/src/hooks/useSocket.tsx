@@ -50,7 +50,7 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       setStatus(s.active ? 'reconnecting' : 'disconnected');
     });
     s.on('connect_error', (err) => {
-      if (err.message === 'ACCOUNT_LOCKED') meApi().catch(() => {});
+      if (err.message === 'ACCOUNT_LOCKED' || err.message === 'INVALID_TOKEN') meApi().catch(() => {}); // request này nhận mã lỗi và AuthProvider tự đăng xuất
       setError(vi.socketErrors[err.message] ?? vi.errors.network);
       setStatus(s.active ? 'reconnecting' : 'error');
     });

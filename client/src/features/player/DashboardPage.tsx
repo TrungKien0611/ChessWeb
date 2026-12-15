@@ -75,6 +75,7 @@ export default function DashboardPage() {
               {t.recent.viewAll}
             </button>
           </div>
+          {!s && !error && <p className="py-6 text-center text-sm text-stone-500">{vi.errors.loading}</p>}
           {s && s.recent.length === 0 && <p className="py-6 text-center text-sm text-stone-500">{t.recent.empty}</p>}
           <ul className="divide-y divide-stone-100">
             {(s?.recent ?? []).map((g) => (

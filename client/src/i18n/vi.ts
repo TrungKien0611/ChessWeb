@@ -45,9 +45,11 @@ export const vi = {
   },
   auth: {
     accountLocked: 'Tài khoản của bạn đã bị khóa',
+    sessionExpired: 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại',
+    comingSoon: 'Sắp ra mắt',
     brand: 'ROOK',
-    tagline: 'Master your position.',
-    headline: 'Every Move Matters.',
+    tagline: 'Làm chủ thế cờ của bạn.',
+    headline: 'Mỗi nước đi đều quan trọng.',
     tabs: { login: 'Đăng nhập', register: 'Đăng ký' },
     username: 'Tên đăng nhập',
     usernamePlaceholder: 'ten_dang_nhap',
@@ -58,7 +60,6 @@ export const vi = {
     passwordPlaceholderRegister: 'Tạo mật khẩu',
     showPassword: 'Hiện mật khẩu',
     hidePassword: 'Ẩn mật khẩu',
-    remember: 'Ghi nhớ đăng nhập',
     forgot: 'Quên mật khẩu?',
     submitLogin: 'Đăng nhập',
     submitRegister: 'Tạo tài khoản',
@@ -71,7 +72,7 @@ export const vi = {
     signIn: 'Đăng nhập.',
   },
   layout: {
-    tagline: 'Master your position.',
+    tagline: 'Làm chủ thế cờ của bạn.',
     logout: 'Đăng xuất',
     openMenu: 'Mở menu',
     closeMenu: 'Đóng menu',
@@ -327,6 +328,11 @@ export const vi = {
     emptyDesc: 'Bảng xếp hạng sẽ có tên sau ván xếp hạng đầu tiên.',
     pager: { prev: 'Trước', next: 'Sau', page: (p: number, total: number) => `Trang ${p} / ${total}`, total: (n: number) => `${n} người chơi` },
   },
+  notFound: {
+    title: 'Không tìm thấy trang',
+    desc: 'Đường dẫn bạn truy cập không tồn tại hoặc đã được di chuyển.',
+    back: 'Về trang chủ',
+  },
   tournaments: {
     title: 'Giải đấu',
     comingSoon: 'Sắp ra mắt',
@@ -375,7 +381,7 @@ export const vi = {
       recent: 'Hoạt động gần đây',
       recentEmpty: 'Chưa có hoạt động quản trị nào.',
       reports: 'Báo cáo gần đây',
-      reportsEmpty: 'Chưa có bản ghi',
+      reportsEmpty: 'Tính năng báo cáo vi phạm sắp ra mắt.',
     },
     users: {
       title: 'Người dùng',

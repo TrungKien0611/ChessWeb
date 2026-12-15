@@ -16,6 +16,7 @@ import MatchmakingPage from '../features/player/MatchmakingPage';
 import ProfilePage from '../features/player/ProfilePage';
 import SettingsPage from '../features/player/SettingsPage';
 import TournamentsPage from '../features/player/TournamentsPage';
+import NotFoundPage from './NotFoundPage';
 import { GuestOnly, RequireAuth } from './RequireAuth';
 import { homePath } from './navigation';
 
@@ -61,7 +62,7 @@ export function AppRoutes() {
         </Route>
       </Route>
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

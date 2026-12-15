@@ -16,11 +16,15 @@ api.interceptors.request.use((config) => {
 
 // Tài khoản bị khóa giữa chừng: server trả ACCOUNT_LOCKED cho mọi request có token -> AuthProvider đăng xuất
 export const ACCOUNT_LOCKED_EVENT = 'auth:account-locked';
+// Token hết hạn/không hợp lệ giữa chừng: AuthProvider đăng xuất và đưa về trang đăng nhập
+export const SESSION_EXPIRED_EVENT = 'auth:session-expired';
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (axios.isAxiosError<ApiResponse<unknown>>(err) && err.response?.data?.error?.code === 'ACCOUNT_LOCKED' && err.config?.headers?.Authorization) {
-      window.dispatchEvent(new Event(ACCOUNT_LOCKED_EVENT));
+    if (axios.isAxiosError<ApiResponse<unknown>>(err) && err.config?.headers?.Authorization) {
+      const code = err.response?.data?.error?.code;
+      if (code === 'ACCOUNT_LOCKED') window.dispatchEvent(new Event(ACCOUNT_LOCKED_EVENT));
+      else if (code === 'INVALID_TOKEN' || code === 'UNAUTHORIZED') window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }
     return Promise.reject(err);
   },
