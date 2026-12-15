@@ -212,6 +212,48 @@ Phản hồi `200`:
 
 Ván đấu máy (`mode: "PVE"`): bên của máy có dạng `{ "id": null, "username": "Stockfish (Dễ)", "elo": null, "isBot": true }` ở `white`/`black`; người xem vẫn phải là người chơi của ván hoặc admin.
 
+### GET /api/games/:id/analysis
+
+Cần đăng nhập. Chỉ hai người chơi của ván hoặc `ADMIN` (người khác `403 FORBIDDEN`). Ván không có `404 NOT_FOUND`; ván chưa kết thúc `409 GAME_NOT_FINISHED`. Phản hồi `200`:
+
+```json
+{ "data": {
+  "status": "DONE",
+  "result": {
+    "depth": 12,
+    "evals": [0, 0, 0, -800, -800],
+    "moves": [ { "ply": 3, "san": "Qg4", "color": "white", "evalBefore": 0, "evalAfter": -800, "loss": 800, "label": "blunder", "bestSan": "e5" } ],
+    "white": { "accuracy": 50.9, "best": 1, "good": 0, "inaccuracy": 0, "mistake": 0, "blunder": 1 },
+    "black": { "accuracy": 100, "best": 1, "good": 0, "inaccuracy": 0, "mistake": 0, "blunder": 0 }
+  },
+  "ai": { "status": "DONE", "model": "gemini-2.0-flash", "summary": "...", "keyMoments": [ { "ply": 3, "explanation": "...", "suggestion": "..." } ], "tips": ["..."] },
+  "aiAvailable": true
+} }
+```
+
+- `status`: `NONE` (chưa có bản phân tích), `PENDING` (kèm `progress: { done, total }`, tính theo số thế cờ đã đánh giá), `DONE` (có `result`), `FAILED` (kèm `error`).
+- `ai` chỉ có khi đã từng yêu cầu AI: `status` là `PENDING`, `DONE` (có `summary`, `keyMoments`, `tips`) hoặc `FAILED`. `aiAvailable` cho biết server có bật AI (đủ `GEMINI_API_KEY` và `AI_ENABLED=true`).
+- Điểm (`evals`, `evalBefore`, `evalAfter`) là centipawn **theo góc nhìn quân Trắng**, `evals[ply]` là điểm sau `ply` nước (`evals[0]` là thế ban đầu). Chiếu hết được quy đổi thành giá trị lớn rồi mọi điểm bị cắt trong khoảng ±1000 để thế đã thắng chắc không bị phạt quá nặng.
+
+### POST /api/games/:id/analysis
+
+Cần đăng nhập, cùng quyền và lỗi `403/404/409` như `GET`. Yêu cầu phân tích (và nhận xét AI nếu AI đang bật):
+- Chưa có bản nào: tạo bản `PENDING`, xếp vào hàng đợi nền rồi trả ngay (client hỏi lại bằng `GET`).
+- Đã `DONE`: trả luôn, **không chạy lại Stockfish**; chỉ chạy thêm bước AI nếu chưa có hoặc lần trước `FAILED`.
+- `FAILED`: chạy lại.
+- Vượt giới hạn AI mỗi ngày: `429 AI_LIMIT_REACHED` với body `{ "error": { "code", "message" }, "data": <như GET> }`, tức vẫn kèm phần Stockfish; Stockfish vẫn chạy bình thường, chỉ không gọi AI.
+
+### Quy tắc phân tích ván
+
+- Hàng đợi nền trong bộ nhớ, mỗi lần một ván, đi qua hàng đợi Stockfish sẵn có nên không chặn ván đang chơi. Ván **người với người** tự được phân tích khi kết thúc (không gọi AI); ván đấu máy chỉ phân tích khi người chơi `POST`. Khi server khởi động lại, các bản `PENDING` dở dang chạy tiếp; bước AI dở dang bị bỏ (yêu cầu lại được).
+- Đánh giá thế ban đầu và thế sau mỗi nước bằng Stockfish ở độ sâu `ANALYSIS_DEPTH` (mặc định 12). Lỗi engine → `FAILED` kèm lý do trong `error_message`, server không sập.
+- Mất điểm của một nước = mức điểm bên vừa đi bị giảm (theo góc nhìn của người đi, ≥ 0); đi đúng nước tốt nhất của máy thì mất 0. Nhãn: `best` (đúng nước máy chọn), `good` (≤ 30), `inaccuracy` thiếu chính xác (30-80), `mistake` sai lầm (80-200), `blunder` sai lầm nghiêm trọng (> 200). `bestSan` là nước tốt nhất của máy tại thế đó.
+- Độ chính xác một nước = `100 × e^(−mất điểm / 200)`; độ chính xác của một bên = trung bình các nước của bên đó, làm tròn 1 chữ số (0-100; `null` nếu bên đó chưa đi nước nào).
+- Lưu ở bảng `analyses` (mỗi ván một dòng, `game_id` duy nhất): `status`, `engine_depth`, `white_accuracy`, `black_accuracy`, `moves_eval` (JSON `result` ở trên), `ai_feedback` (JSON phần `ai`), `error_message`.
+- **AI (Gemini, gọi REST bằng `fetch`)**: chỉ gửi bản tóm tắt gồm kết quả ván, số nước, độ chính xác hai bên và tối đa 5 nước mất điểm nhiều nhất (số nước, SAN, nước tốt hơn, điểm trước/sau); không gửi PGN, không gửi tên hay thông tin cá nhân (chỉ "Trắng"/"Đen"). Prompt lấy từ bảng `prompt_templates` (key `analysis_default`, chứa `{{DATA}}`) nếu có dòng, nếu không dùng mẫu mặc định trong `server/src/ai/feedback.ts`. Kết quả phải là JSON đúng `{ summary, keyMoments[{ply, explanation, suggestion}], tips[≤3] }` (kiểm tra bằng Zod); lỗi thì thử lại 1 lần, vẫn lỗi thì `ai.status = FAILED` và phần Stockfish giữ nguyên. Nước then chốt có `ply` không nằm trong dữ liệu đã gửi bị loại.
+- Giới hạn `AI_DAILY_LIMIT` (mặc định 10) lượt gọi AI mỗi người mỗi ngày (theo giờ Việt Nam). Mỗi lượt ghi `ai_usage_logs`: `task = "analysis:<model>"`, `status` `ok`/`error`/`rate_limited`, `tokens` nếu có. Thiếu khóa hoặc `AI_ENABLED=false` thì bỏ qua bước AI.
+- Cấu hình `.env`: `ANALYSIS_DEPTH`, `AI_ENABLED`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_DAILY_LIMIT` (xem `server/.env.example`; không commit khóa thật).
+
 ### GET /api/users/me/stats
 
 Cần đăng nhập. Thắng/hòa/thua tính trực tiếp từ **mọi ván đã kết thúc** (kể cả ván không xếp hạng). Phản hồi `200`:
@@ -332,9 +374,4 @@ Query: `page`, `limit`, `action` (`user.lock`, `user.unlock`, `user.reset_passwo
 
 Quyền: "Đăng nhập" = mọi người dùng đã đăng nhập; "Chủ ván/ADMIN" = người chơi trong ván đó hoặc admin; "ADMIN" = chỉ quản trị viên.
 
-### Người chơi
-
-| Phương thức | Đường dẫn | Quyền | Mô tả |
-|---|---|---|---|
-| GET | `/api/games/:id/analysis` | Chủ ván/ADMIN | Kết quả phân tích sau ván (`PENDING`, `DONE`, `FAILED`) |
-| POST | `/api/games/:id/analysis` | Chủ ván/ADMIN | Yêu cầu phân tích lại ván |
+Không còn đường dẫn nào chưa làm trong phạm vi hiện tại.

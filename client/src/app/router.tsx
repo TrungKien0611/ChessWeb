@@ -7,6 +7,7 @@ import LogsPage from '../features/admin/LogsPage';
 import UsersPage from '../features/admin/UsersPage';
 import AuthPage from '../features/auth/AuthPage';
 import GamePage from '../features/game/GamePage';
+import AnalysisPage from '../features/game/AnalysisPage';
 import ReplayPage from '../features/game/ReplayPage';
 import DashboardPage from '../features/player/DashboardPage';
 import HistoryPage from '../features/player/HistoryPage';
@@ -41,6 +42,7 @@ export function AppRoutes() {
           <Route path="matchmaking" element={<MatchmakingPage />} />
           <Route path="game/:gameId" element={<GamePage />} />
           <Route path="games/:id/replay" element={<ReplayPage />} />
+          <Route path="games/:id/analysis" element={<AnalysisPage />} />
           <Route path="history" element={<HistoryPage />} />
           <Route path="leaderboard" element={<LeaderboardPage />} />
           <Route path="tournaments" element={<TournamentsPage />} />

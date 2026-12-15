@@ -6,10 +6,11 @@ interface Props {
   moves: MoveInfo[];
   activePly?: number; // có thì tô nước này thay vì nước mới nhất (trang xem lại)
   onSelect?: (ply: number) => void; // có thì bấm vào nước để nhảy tới
+  marks?: Record<number, string>; // ply -> lớp màu chữ (trang phân tích: nước sai...)
   className?: string;
 }
 
-export function MoveList({ moves, activePly, onSelect, className = 'h-40' }: Props) {
+export function MoveList({ moves, activePly, onSelect, marks, className = 'h-40' }: Props) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const active = box.current?.querySelector('[data-ply][data-active]');
@@ -20,7 +21,7 @@ export function MoveList({ moves, activePly, onSelect, className = 'h-40' }: Pro
   // Nước mới nhất được tô đậm
   const latest = activePly ?? moves[moves.length - 1]?.ply;
   const cell = (ply: number, san?: string) => {
-    const cls = `rounded px-1 text-left font-medium ${ply === latest ? 'bg-moss text-white' : 'text-stone-900'}`;
+    const cls = `rounded px-1 text-left font-medium ${ply === latest ? 'bg-moss text-white' : (marks?.[ply] ?? 'text-stone-900')}`;
     if (!onSelect || !san) return <span className={cls}>{san}</span>;
     return (
       <button type="button" data-ply={ply} data-active={ply === latest ? '' : undefined} onClick={() => onSelect(ply)} className={`${cls} ${ply === latest ? '' : 'hover:bg-stone-200'}`}>

@@ -34,3 +34,6 @@ server/engines/
 *.dll
 *.so
 *.dylib
+
+# Kết quả và token của bot load test
+tools/loadtest/results/

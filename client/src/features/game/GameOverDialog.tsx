@@ -53,6 +53,13 @@ export function GameOverDialog({ gameId, over, me, rated, vsEngine, onBack, onCl
             {vi.game.over.review}
           </Button>
         </Link>
+        {over.reason !== 'cancelled' && (
+          <Link to={`/app/games/${gameId}/analysis`}>
+            <Button variant="outline" className="w-full">
+              {vi.game.over.analysis}
+            </Button>
+          </Link>
+        )}
         <Button variant="ghost" onClick={onClose}>
           {vi.game.over.close}
         </Button>

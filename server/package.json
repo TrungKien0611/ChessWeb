@@ -17,7 +17,11 @@
     "db:sync": "prisma db pull && prisma generate",
     "test:elo": "tsx scripts/test-elo.ts",
     "test:pve": "tsx scripts/test-pve.ts",
-    "test:admin": "tsx scripts/test-admin.ts"
+    "test:admin": "tsx scripts/test-admin.ts",
+    "test:analysis": "tsx scripts/test-analysis.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "loadtest": "tsx ../tools/loadtest/loadtest.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -39,6 +43,7 @@
     "prisma": "^6.19.3",
     "socket.io-client": "^4.8.4",
     "tsx": "^4.23.15",
-    "typescript": "^5.9.3"
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
   }
 }

@@ -93,10 +93,15 @@ function Replay({ game }: { game: GameDetail }) {
             <p className="mt-2 text-xs text-stone-500">{ply === 0 ? t.startPos : `${ply} / ${total}`}</p>
           </Card>
 
-          <div className="flex min-h-24 flex-col items-center justify-center rounded-2xl border border-dashed border-stone-300 bg-paper px-4 py-6 text-center">
-            <p className="font-serif text-lg font-medium text-stone-700">{t.analysisTitle}</p>
-            <p className="text-sm text-stone-500">{t.analysisSoon}</p>
-          </div>
+          <Card className="flex items-center justify-between gap-3">
+            <div>
+              <p className="font-serif text-lg font-medium text-stone-900">{t.analysisTitle}</p>
+              <p className="text-sm text-stone-600">{t.analysisDesc}</p>
+            </div>
+            <Link to={`/app/games/${game.id}/analysis`}>
+              <Button>{t.analysisOpen}</Button>
+            </Link>
+          </Card>
         </div>
       </div>
     </>

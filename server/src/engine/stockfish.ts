@@ -27,6 +27,7 @@ export interface BestMoveResult {
 /** Điểm theo góc nhìn quân Trắng: scoreCp > 0 là Trắng hơn; mate > 0 là Trắng chiếu hết sau N nước, mate < 0 là Đen.
  *  mate = 0: bên đi đã bị chiếu hết, `winner` cho biết bên thắng. */
 export interface EvaluateResult {
+  bestmove?: string | null; // nước tốt nhất (UCI) của bên đang đi; null nếu hết nước đi
   scoreCp?: number;
   mate?: number;
   winner?: 'white' | 'black';
@@ -109,11 +110,11 @@ export class StockfishEngine {
     const r = await this.run(() => this.search(pos, `go depth ${depth}`, 20, opts.timeoutMs ?? 30_000));
     const s = r.score;
     if (s?.mate !== undefined) {
-      if (s.mate === 0) return { mate: 0, winner: whiteToMove ? 'black' : 'white' };
-      return { mate: whiteToMove ? s.mate : -s.mate };
+      if (s.mate === 0) return { bestmove: r.bestmove, mate: 0, winner: whiteToMove ? 'black' : 'white' };
+      return { bestmove: r.bestmove, mate: whiteToMove ? s.mate : -s.mate };
     }
-    if (s?.cp !== undefined) return { scoreCp: whiteToMove ? s.cp : -s.cp };
-    return {};
+    if (s?.cp !== undefined) return { bestmove: r.bestmove, scoreCp: whiteToMove ? s.cp : -s.cp };
+    return { bestmove: r.bestmove };
   }
 
   /** Gửi "quit" và đóng tiến trình (chờ các yêu cầu đang xếp hàng xong trước). Sau đó vẫn dùng lại được. */

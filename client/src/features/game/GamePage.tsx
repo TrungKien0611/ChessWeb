@@ -188,6 +188,13 @@ function GameScreen({ gameId }: { gameId: number }) {
                   {t.over.review}
                 </Button>
               </Link>
+              {view.over.reason !== 'cancelled' && (
+                <Link to={`/app/games/${gameId}/analysis`}>
+                  <Button variant="outline" className="mt-2 w-full">
+                    {t.over.analysis}
+                  </Button>
+                </Link>
+              )}
             </div>
           ) : (
             <div className="mt-3 space-y-2">

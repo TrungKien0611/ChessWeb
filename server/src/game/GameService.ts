@@ -9,6 +9,7 @@ import { GameError } from './errors';
 import { gameManager } from './GameManager';
 import { GameSession } from './GameSession';
 import type { ChatMessage, Color, GameEnd, MoveOutcome, Player, Promotion, TimeControl } from './GameSession';
+import { autoAnalyze } from '../analysis/queue';
 import { abortGame, abortWaitingGame, insertEngineGame, insertWaitingGame, loadActiveGames, markStarted, saveEnd, saveMove } from './persist';
 import { TIME_CONTROL_KEYS } from './timeControls';
 
@@ -552,6 +553,7 @@ export class GameService {
     for (const c of ['white', 'black'] as const) this.clearOffline(s.gameId, c);
     this.syncSocketElo(s);
     this.io.to(gameRoom(s.gameId)).emit('game:over', this.overPayload(s));
+    if (!s.bot) void autoAnalyze(s.gameId); // chỉ ván người với người; ván máy phân tích khi người chơi yêu cầu
     gameManager.scheduleCleanup(s);
   }
 
