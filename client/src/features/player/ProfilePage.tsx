@@ -19,7 +19,7 @@ import { EloChart } from './EloChart';
 import { formatDate } from './HistoryPage';
 import { OpponentCell } from './OpponentCell';
 import { ResultBadge } from './resultBadge';
-import { Award, Gamepad2, Percent, TrendingUp } from 'lucide-react';
+import { Award, Gamepad2, Percent, Settings, TrendingUp } from 'lucide-react';
 
 const t = vi.profile;
 
@@ -65,10 +65,23 @@ export default function ProfilePage() {
   const p = profile.data;
   return (
     <>
-      <PageHeader title={t.title} description={mine ? t.subtitle : t.otherSubtitle} />
+      <PageHeader
+        title={t.title}
+        description={mine ? t.subtitle : t.otherSubtitle}
+        actions={
+          mine ? (
+            <Link to="/app/settings">
+              <Button variant="outline" size="sm">
+                <Settings size={14} />
+                {vi.userMenu.settings}
+              </Button>
+            </Link>
+          ) : undefined
+        }
+      />
       <Card>
         <div className="flex items-center gap-4">
-          <Avatar name={p.username} size={64} className="bg-moss text-white" />
+          <Avatar name={p.username} size={64} />
           <div>
             <p className="font-serif text-2xl font-medium text-stone-900">{p.username}</p>
             <p className="text-sm text-stone-500">{t.joined(new Date(p.joinedAt).toLocaleDateString('vi-VN'))}</p>

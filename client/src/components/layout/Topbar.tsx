@@ -1,11 +1,10 @@
-import { ChevronRight, LogOut, Menu } from 'lucide-react';
-import { useAuth } from '../../hooks/useAuth';
+import { ChevronRight, Menu } from 'lucide-react';
+import type { LayoutKind } from '../../app/navigation';
 import { vi } from '../../i18n/vi';
-import { Button } from '../ui/Button';
+import { UserMenu } from './UserMenu';
 import { ConnectionStatus } from '../ui/ConnectionStatus';
 
-export function Topbar({ root, page, onMenu }: { root: string; page: string; onMenu: () => void }) {
-  const { logout } = useAuth();
+export function Topbar({ root, page, kind, onMenu }: { root: string; page: string; kind: LayoutKind; onMenu: () => void }) {
   return (
     <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-stone-200 bg-paper/90 px-4 backdrop-blur lg:px-8">
       <div className="flex items-center gap-3">
@@ -20,10 +19,7 @@ export function Topbar({ root, page, onMenu }: { root: string; page: string; onM
       </div>
       <div className="flex items-center gap-4">
         <ConnectionStatus className="hidden sm:flex" />
-        <Button variant="outline" size="sm" onClick={logout}>
-          <LogOut size={14} />
-          {vi.layout.logout}
-        </Button>
+        <UserMenu kind={kind} compact />
       </div>
     </header>
   );

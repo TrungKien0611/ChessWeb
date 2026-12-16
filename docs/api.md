@@ -1,6 +1,6 @@
 # Đặc tả REST API
 
-Nguồn: `server/src/app.ts`, `server/src/modules/auth`, `server/src/modules/game`, `server/src/modules/user`, `server/src/modules/leaderboard`, `server/src/middlewares`. Cập nhật: 15/12/2026.
+Nguồn: `server/src/app.ts`, `server/src/modules/auth`, `server/src/modules/game`, `server/src/modules/user`, `server/src/modules/leaderboard`, `server/src/middlewares`. Cập nhật: 16/12/2026.
 Ký hiệu: ✅ đã làm · ⏳ chưa làm.
 Base URL: `http://localhost:4000/api`.
 
@@ -253,6 +253,28 @@ Cần đăng nhập, cùng quyền và lỗi `403/404/409` như `GET`. Yêu cầ
 - **AI (Gemini, gọi REST bằng `fetch`)**: chỉ gửi bản tóm tắt gồm kết quả ván, số nước, độ chính xác hai bên và tối đa 5 nước mất điểm nhiều nhất (số nước, SAN, nước tốt hơn, điểm trước/sau); không gửi PGN, không gửi tên hay thông tin cá nhân (chỉ "Trắng"/"Đen"). Prompt lấy từ bảng `prompt_templates` (key `analysis_default`, chứa `{{DATA}}`) nếu có dòng, nếu không dùng mẫu mặc định trong `server/src/ai/feedback.ts`. Kết quả phải là JSON đúng `{ summary, keyMoments[{ply, explanation, suggestion}], tips[≤3] }` (kiểm tra bằng Zod); lỗi thì thử lại 1 lần, vẫn lỗi thì `ai.status = FAILED` và phần Stockfish giữ nguyên. Nước then chốt có `ply` không nằm trong dữ liệu đã gửi bị loại.
 - Giới hạn `AI_DAILY_LIMIT` (mặc định 10) lượt gọi AI mỗi người mỗi ngày (theo giờ Việt Nam). Mỗi lượt ghi `ai_usage_logs`: `task = "analysis:<model>"`, `status` `ok`/`error`/`rate_limited`, `tokens` nếu có. Thiếu khóa hoặc `AI_ENABLED=false` thì bỏ qua bước AI.
 - Cấu hình `.env`: `ANALYSIS_DEPTH`, `AI_ENABLED`, `GEMINI_API_KEY`, `GEMINI_MODEL`, `AI_DAILY_LIMIT` (xem `server/.env.example`; không commit khóa thật).
+
+### PATCH /api/users/me
+Đổi tên hiển thị (username). Cần `Authorization: Bearer <token>`; người chơi và admin đều dùng cho chính mình.
+
+Body: `{ "username": "string" }`, 3-20 ký tự `A-Z a-z 0-9 _` (cùng luật với đăng ký, tự cắt khoảng trắng hai đầu).
+
+- `200`: `{ data: User }` (cùng dạng `user` của `/api/auth/me`, có `username` mới).
+- `400 VALIDATION_ERROR`: tên sai luật. `401`: thiếu/sai token.
+- `409 USERNAME_TAKEN`: tên đã có người dùng (không phân biệt hoa thường; đổi chỉ khác hoa/thường của chính mình thì được).
+
+Tên mới được dùng ngay: bảng xếp hạng, lịch sử, hồ sơ và mọi truy vấn sau đó đọc thẳng từ DB. **Ván đang chơi:** server cập nhật tên trong bộ nhớ (người chơi của ván đang `WAITING`/`ACTIVE`, hàng đợi ghép trận, `socket.data.user` của mọi socket đang mở của người dùng) và gửi lại `game:state` cho cả hai người chơi, nên đối thủ thấy tên mới ngay. Ván đã kết thúc trước đó giữ nguyên tên lúc chơi trong PGN đã lưu.
+
+### POST /api/users/me/password
+Đổi mật khẩu. Cần token. Body: `{ "currentPassword": "string", "newPassword": "string" }`.
+
+- `200`: `{ data: { changed: true } }`. Mật khẩu mới băm bcrypt (cost 10) như đăng ký.
+- `400 VALIDATION_ERROR`: `newPassword` dưới 8 ký tự (hoặc trên 72), thiếu trường.
+- `400 WRONG_CURRENT_PASSWORD`: mật khẩu hiện tại sai (chỉ trả 400, không tiết lộ thêm; không dùng 401 để client không tự đăng xuất).
+- `400 SAME_PASSWORD`: mật khẩu mới trùng mật khẩu hiện tại.
+- `401`: thiếu/sai token. `429 TOO_MANY_REQUESTS`: quá 5 lần/phút cho mỗi tài khoản (tính theo user id, không theo IP, kể cả lần sai).
+
+Mật khẩu không bao giờ được ghi vào log. JWT là stateless (không có token_version), nên token của các thiết bị khác vẫn hợp lệ đến khi hết hạn sau khi đổi mật khẩu; đăng nhập mới phải dùng mật khẩu mới.
 
 ### GET /api/users/me/stats
 

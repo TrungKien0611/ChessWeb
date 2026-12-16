@@ -59,6 +59,7 @@ export function AppRoutes() {
           <Route path="users" element={<UsersPage />} />
           <Route path="games" element={<GamesPage />} />
           <Route path="logs" element={<LogsPage />} />
+          <Route path="settings" element={<SettingsPage />} />
         </Route>
       </Route>
 

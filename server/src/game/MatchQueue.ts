@@ -29,6 +29,11 @@ export class MatchQueue {
     return this.creating.has(userId) || this.entries.some((e) => e.player.userId === userId);
   }
 
+  /** Đổi tên hiển thị của người đang chờ để lần ghép sau dùng tên mới. */
+  rename(userId: number, username: string): void {
+    for (const e of this.entries) if (e.player.userId === userId) e.player.username = username;
+  }
+
   /** Người đang chờ ghép thì không được tạo/vào phòng riêng (và ngược lại). */
   assertNotQueued(userId: number): void {
     if (this.has(userId)) throw new GameError('ALREADY_IN_QUEUE', 'Bạn đang trong hàng chờ ghép nhanh');

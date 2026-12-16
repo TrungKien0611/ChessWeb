@@ -1,9 +1,8 @@
 import { NavLink } from 'react-router-dom';
 import { X } from 'lucide-react';
-import { useAuth } from '../../hooks/useAuth';
 import { vi } from '../../i18n/vi';
 import type { LayoutKind, NavItem } from '../../app/navigation';
-import { Avatar } from '../ui/Avatar';
+import { UserMenu } from './UserMenu';
 import { BrandMark } from '../ui/BrandMark';
 
 interface Props {
@@ -14,7 +13,6 @@ interface Props {
 }
 
 export function Sidebar({ items, kind, open, onClose }: Props) {
-  const { user } = useAuth();
   return (
     <>
       {open && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={onClose} />}
@@ -53,15 +51,9 @@ export function Sidebar({ items, kind, open, onClose }: Props) {
           ))}
         </nav>
 
-        {user && (
-          <div className="flex items-center gap-3 border-t border-white/10 p-4">
-            <Avatar name={user.username} size={40} />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold">{user.username}</p>
-              <p className="text-xs text-white/60">{kind === 'admin' ? vi.layout.adminRole : `${vi.layout.elo} ${user.elo}`}</p>
-            </div>
-          </div>
-        )}
+        <div className="border-t border-white/10 p-3">
+          <UserMenu kind={kind} up />
+        </div>
       </aside>
     </>
   );

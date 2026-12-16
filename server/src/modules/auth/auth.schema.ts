@@ -1,10 +1,13 @@
 import { z } from 'zod';
 
+// Quy tắc tên đăng nhập dùng chung cho đăng ký và đổi tên hiển thị
+export const usernameField = z
+  .string({ error: 'Thiếu tên đăng nhập' })
+  .trim()
+  .regex(/^[A-Za-z0-9_]{3,20}$/, 'Tên đăng nhập gồm 3-20 ký tự chữ, số hoặc dấu _');
+
 export const registerSchema = z.object({
-  username: z
-    .string({ error: 'Thiếu tên đăng nhập' })
-    .trim()
-    .regex(/^[A-Za-z0-9_]{3,20}$/, 'Tên đăng nhập gồm 3-20 ký tự chữ, số hoặc dấu _'),
+  username: usernameField,
   email: z
     .string({ error: 'Thiếu email' })
     .trim()

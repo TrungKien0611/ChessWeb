@@ -160,6 +160,11 @@ export class GameSession {
     return this.status === 'ACTIVE' && this.remaining(this.turnColor, now) <= 0;
   }
 
+  /** Người chơi đổi tên hiển thị khi ván/phòng đang mở: các tin chat, trạng thái gửi đi và PGN về sau dùng tên mới. */
+  renamePlayer(userId: number, username: string): void {
+    for (const p of [this.players.white, this.players.black]) if (p?.userId === userId) p.username = username;
+  }
+
   /** Ném lỗi nếu người này không vào được phòng (là chính mình, hoặc phòng đã đủ/không còn chờ). */
   assertJoinable(userId: number): void {
     if (this.colorOf(userId)) throw new GameError('CANNOT_JOIN_OWN_ROOM', 'Bạn không thể vào phòng của chính mình');

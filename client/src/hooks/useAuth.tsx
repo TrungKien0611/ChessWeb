@@ -11,6 +11,7 @@ interface AuthContextValue {
   login: (login: string, password: string) => Promise<void>;
   register: (username: string, email: string, password: string) => Promise<void>;
   logout: () => void;
+  updateUser: (user: User) => void; // cập nhật ngay thông tin hiển thị (đổi tên)
   refresh: () => Promise<void>; // tải lại thông tin người dùng (Elo mới sau ván)
   notice: string; // thông báo ở trang đăng nhập (ví dụ: tài khoản bị khóa)
 }
@@ -77,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, register, logout, refresh, notice }), [user, loading, login, register, logout, refresh, notice]);
+  const value = useMemo(() => ({ user, loading, login, register, logout, refresh, updateUser: setUser, notice }), [user, loading, login, register, logout, refresh, notice]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

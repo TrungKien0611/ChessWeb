@@ -367,6 +367,24 @@ export class GameService {
     };
   }
 
+  /**
+   * Người dùng đổi tên: cập nhật tên trên các socket đang mở (để ván/phòng tạo sau dùng tên mới) và trong ván/phòng đang mở,
+   * rồi gửi lại game:state cho hai người chơi để giao diện của cả hai hiện tên mới ngay.
+   */
+  async renameUser(userId: number, username: string): Promise<void> {
+    for (const socket of await this.io.in(userRoom(userId)).fetchSockets()) {
+      const user = socket.data.user as { username: string } | undefined;
+      if (user) user.username = username; // sửa trực tiếp đối tượng mà các handler đang giữ
+    }
+    const s = gameManager.findActiveByUser(userId);
+    if (!s) return;
+    s.renamePlayer(userId, username);
+    for (const color of ['white', 'black'] as const) {
+      const p = s.players[color];
+      if (p) this.io.to(userRoom(p.userId)).emit('game:state', this.stateFor(s, color));
+    }
+  }
+
   /** Socket mới kết nối: nếu người này đang có ván/phòng thì cho vào room của ván và gửi game:state. */
   onConnect(socket: Socket, userId: number): Promise<void> {
     const s = gameManager.findActiveByUser(userId);
